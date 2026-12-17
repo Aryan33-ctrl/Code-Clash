@@ -1,0 +1,64 @@
+import { Router } from 'express';
+import mongoose from 'mongoose';
+import { getRedisClient } from '../config/redis.js';
+import { wrapAsync } from '../middleware/errorHandler.js';
+
+const router = Router();
+
+/**
+ * Liveness probe – is the process alive?
+ * GET /api/health
+ */
+router.get('/', (_req, res) => {
+  res.status(200).json({
+    success: true,
+    data: {
+      status: 'ok',
+      timestamp: new Date().toISOString(),
+      uptime: process.uptime(),
+    },
+  });
+});
+
+/**
+ * Readiness probe – are dependencies available?
+ * GET /api/health/ready
+ */
+router.get('/ready', wrapAsync(async (_req, res) => {
+  const checks = {
+    mongodb: false,
+    redis: false,
+  };
+
+  // MongoDB
+  try {
+    if (mongoose.connection.readyState === 1) {
+      await mongoose.connection.db.admin().ping();
+      checks.mongodb = true;
+    }
+  } catch {
+    checks.mongodb = false;
+  }
+
+  // Redis
+  try {
+    const redis = getRedisClient();
+    const pong = await redis.ping();
+    checks.redis = pong === 'PONG';
+  } catch {
+    checks.redis = false;
+  }
+
+  const ready = checks.mongodb && checks.redis;
+
+  res.status(ready ? 200 : 503).json({
+    success: ready,
+    data: {
+      status: ready ? 'ready' : 'not_ready',
+      checks,
+      timestamp: new Date().toISOString(),
+    },
+  });
+}));
+
+export default router;

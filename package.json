@@ -1,0 +1,16 @@
+{
+  "name": "codeclash",
+  "version": "1.0.0",
+  "private": true,
+  "description": "CodeClash - AI-powered multiplayer coding game",
+  "scripts": {
+    "test": "npm --prefix backend test",
+    "test:backend": "npm --prefix backend test",
+    "lint:backend": "npm --prefix backend run lint",
+    "dev:backend": "npm --prefix backend run dev",
+    "dev:frontend": "npm --prefix frontend run dev"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

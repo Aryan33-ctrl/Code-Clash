@@ -1,0 +1,213 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    @apply scroll-smooth bg-surface text-ink;
+    color-scheme: dark;
+  }
+
+  body {
+    @apply min-h-screen bg-surface text-ink font-sans overflow-x-hidden;
+    background-image:
+      radial-gradient(circle at 15% 10%, rgba(0, 240, 255, 0.06), transparent 36%),
+      radial-gradient(circle at 85% 80%, rgba(255, 140, 0, 0.05), transparent 38%);
+    background-attachment: fixed;
+  }
+
+  /* Custom tactical scrollbars */
+  ::-webkit-scrollbar {
+    width: 7px;
+    height: 7px;
+  }
+  ::-webkit-scrollbar-track {
+    background: #06080f;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: #24324d;
+    border-radius: 9999px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: #0891b2;
+  }
+}
+
+@layer components {
+  /* Tactical buttons */
+  .btn {
+    @apply relative inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold tracking-wide
+      transition-all duration-150 select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan
+      active:scale-[0.98] disabled:pointer-events-none disabled:opacity-45;
+  }
+
+  .btn-primary {
+    @apply btn bg-cyan text-surface font-bold shadow-cyan-glow hover:bg-cyan-soft hover:shadow-[0_0_28px_rgba(0,240,255,0.4)];
+  }
+
+  .btn-amber {
+    @apply btn bg-accent text-surface font-bold shadow-amber-glow hover:bg-accent-soft hover:shadow-[0_0_28px_rgba(255,140,0,0.4)];
+  }
+
+  .btn-secondary {
+    @apply btn bg-surface-100/90 text-ink border border-surface-300 hover:border-cyan/50 hover:bg-surface-200 hover:text-white;
+  }
+
+  .btn-ghost {
+    @apply btn bg-transparent text-ink-muted hover:bg-surface-100 hover:text-ink;
+  }
+
+  .btn-danger {
+    @apply btn bg-danger/15 text-danger-soft border border-danger/40 hover:bg-danger/25 hover:text-white;
+  }
+
+  /* Tactical HUD cards & glass surfaces */
+  .card {
+    @apply relative rounded-xl border border-surface-300/80 bg-surface-50/90 backdrop-blur-md shadow-hud;
+  }
+
+  .hud-panel {
+    @apply relative rounded-xl border border-surface-300/80 bg-gradient-to-b from-surface-100/90 to-surface-50/95 backdrop-blur-md shadow-hud;
+  }
+
+  .hud-panel-cyan {
+    @apply hud-panel border-cyan/35 shadow-[inset_0_1px_0_rgba(0,240,255,0.14),0_8px_32px_rgba(0,0,0,0.6)];
+  }
+
+  .hud-panel-amber {
+    @apply hud-panel border-accent/35 shadow-[inset_0_1px_0_rgba(255,140,0,0.14),0_8px_32px_rgba(0,0,0,0.6)];
+  }
+
+  /* Form controls */
+  .input {
+    @apply w-full rounded-lg border border-surface-300 bg-surface/90 px-3.5 py-2.5 text-sm text-ink
+      placeholder:text-ink-dim transition-colors focus:border-cyan focus:outline-none focus:ring-1 focus:ring-cyan/60;
+  }
+
+  .label-hud {
+    @apply mb-1.5 block font-hud text-xs font-semibold uppercase tracking-widest text-ink-muted;
+  }
+
+  /* Cybernetic grid overlay */
+  .bg-cyber-grid {
+    background-size: 44px 44px;
+    background-image:
+      linear-gradient(to right, rgba(0, 240, 255, 0.045) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(0, 240, 255, 0.045) 1px, transparent 1px);
+  }
+
+  /* Loading skeleton shimmer */
+  .skeleton {
+    @apply rounded-lg bg-surface-100;
+    background-image: linear-gradient(
+      90deg,
+      rgba(16, 24, 41, 0.9) 0%,
+      rgba(36, 50, 77, 0.55) 50%,
+      rgba(16, 24, 41, 0.9) 100%
+    );
+    background-size: 200% 100%;
+    animation: shimmer 1.8s linear infinite;
+  }
+
+  /* Subtle corner brackets for futuristic cards */
+  .hud-corners {
+    position: relative;
+  }
+  .hud-corners::before,
+  .hud-corners::after {
+    content: '';
+    position: absolute;
+    width: 10px;
+    height: 10px;
+    pointer-events: none;
+  }
+  .hud-corners::before {
+    top: -1px;
+    left: -1px;
+    border-top: 2px solid rgba(0, 240, 255, 0.65);
+    border-left: 2px solid rgba(0, 240, 255, 0.65);
+    border-top-left-radius: 4px;
+  }
+  .hud-corners::after {
+    bottom: -1px;
+    right: -1px;
+    border-bottom: 2px solid rgba(255, 140, 0, 0.65);
+    border-right: 2px solid rgba(255, 140, 0, 0.65);
+    border-bottom-right-radius: 4px;
+  }
+}
+
+.arena-editor-fullscreen:fullscreen {
+  display: flex;
+  width: 100vw;
+  height: 100vh;
+  flex-direction: column;
+  overflow: hidden;
+  background: #070b14;
+}
+
+.arena-resizable-workspace {
+  --problem-pane-width: 32%;
+  --standings-pane-width: 24%;
+}
+
+@media (min-width: 1024px) {
+  .arena-resizable-workspace {
+    grid-template-columns:
+      minmax(250px, var(--problem-pane-width))
+      8px
+      minmax(360px, 1fr)
+      8px
+      minmax(250px, var(--standings-pane-width));
+  }
+}
+
+.arena-resize-handle {
+  position: relative;
+  z-index: 2;
+  touch-action: none;
+  user-select: none;
+  cursor: col-resize;
+}
+
+.arena-resize-handle::after {
+  position: absolute;
+  inset: 0 3px;
+  content: '';
+  border-radius: 9999px;
+  background: #24324d;
+  transition: background-color 120ms ease;
+}
+
+.arena-resize-handle:hover::after,
+.arena-resize-handle:focus-visible::after {
+  background: #00f0ff;
+}
+
+.arena-resize-handle:focus-visible {
+  outline: 1px solid #00f0ff;
+  outline-offset: -1px;
+}
+
+.arena-resize-handle-horizontal {
+  flex: 0 0 8px;
+  cursor: row-resize;
+}
+
+.arena-resize-handle-horizontal::after {
+  inset: 3px 0;
+  margin: 0 auto;
+  width: 48px;
+  height: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
