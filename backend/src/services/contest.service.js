@@ -7,6 +7,7 @@ import { assertHost } from './room.service.js';
 import { SCORING } from './scoring.js';
 import { validateProblemTestCases } from '../utils/testCaseValidator.js';
 import logger from '../utils/logger.js';
+import { normalizeTopics } from '../data/topicsCatalog.js';
 
 /**
  * Build a draft contest for a room using selected questions, validated AI batch, or curated DSA bank.
@@ -17,7 +18,14 @@ export async function generateContestForRoom(userId, roomId, { useAi = false, pr
     throw new AppError('Room is not in lobby', 400, 'INVALID_ROOM_STATE');
   }
 
-  const { topics, difficulty, problemCount, durationMinutes, selectedProblemIds } = room.contestConfig;
+  const {
+    topics: configuredTopics,
+    difficulty,
+    problemCount,
+    durationMinutes,
+    selectedProblemIds,
+  } = room.contestConfig;
+  const topics = normalizeTopics(configuredTopics);
   const explicitIds = problemIds.length > 0 ? problemIds : selectedProblemIds || [];
   let problems = [];
   let source = 'curated';

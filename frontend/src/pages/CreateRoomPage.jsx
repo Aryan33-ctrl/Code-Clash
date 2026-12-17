@@ -11,6 +11,7 @@ const TOPICS = [
   'stack',
   'binary-search',
   'dynamic-programming',
+  'graphs',
   'two-pointers',
   'sorting',
 ];

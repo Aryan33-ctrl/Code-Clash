@@ -1,6 +1,7 @@
 import Room from '../models/Room.js';
 import User from '../models/User.js';
 import AppError from '../utils/AppError.js';
+import { normalizeTopics } from '../data/topicsCatalog.js';
 
 const DEFAULT_ROOM_TTL_HOURS = 6;
 
@@ -44,7 +45,7 @@ export async function createRoom(userId, options = {}) {
       },
     ],
     contestConfig: {
-      topics: options.topics || [],
+      topics: normalizeTopics(options.topics),
       difficulty: options.difficulty || 'mixed',
       problemCount: Array.isArray(options.selectedProblemIds) && options.selectedProblemIds.length > 0
         ? Math.min(10, options.selectedProblemIds.length)
@@ -174,7 +175,7 @@ export async function updateContestConfig(userId, roomId, configUpdate) {
   if (room.status !== 'lobby') throw new AppError('Room is not in lobby', 400, 'INVALID_ROOM_STATE');
 
   const cfg = room.contestConfig;
-  if (configUpdate.topics) cfg.topics = configUpdate.topics;
+  if (configUpdate.topics) cfg.topics = normalizeTopics(configUpdate.topics);
   if (configUpdate.difficulty) cfg.difficulty = configUpdate.difficulty;
   if (Array.isArray(configUpdate.selectedProblemIds)) {
     cfg.selectedProblemIds = configUpdate.selectedProblemIds;

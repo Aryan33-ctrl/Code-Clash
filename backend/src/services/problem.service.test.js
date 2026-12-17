@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import Problem from '../models/Problem.js';
 import { CURATED_PROBLEMS } from '../data/curatedProblems.js';
 import { selectCuratedProblems } from './problem.service.js';
+import { normalizeTopic } from '../data/topicsCatalog.js';
 
 describe('selectCuratedProblems', () => {
   afterEach(() => {
@@ -18,7 +19,7 @@ describe('selectCuratedProblems', () => {
     vi.spyOn(Problem, 'find').mockImplementation(() => {
       findCalls += 1;
       return {
-        select: vi.fn().mockResolvedValue(findCalls < 3 ? [] : [restoredProblem]),
+        select: vi.fn().mockResolvedValue(findCalls === 1 ? [] : [restoredProblem]),
       };
     });
     vi.spyOn(Problem, 'findOne').mockReturnValue({
@@ -30,8 +31,36 @@ describe('selectCuratedProblems', () => {
     const selected = await selectCuratedProblems({ count: 1 });
 
     expect(selected).toEqual([restoredProblem]);
-    expect(findCalls).toBe(3);
+    expect(findCalls).toBe(2);
     expect(Problem.create).toHaveBeenCalledTimes(CURATED_PROBLEMS.length);
+  });
+
+  it('keeps graph requests on graph problems and normalizes common graph topic names', async () => {
+    const graphProblem = {
+      ...CURATED_PROBLEMS.find((problem) => problem.category === 'graphs'),
+      _id: { toString: () => 'graph-problem-id' },
+    };
+    const find = vi.spyOn(Problem, 'find').mockReturnValue({
+      select: vi.fn().mockResolvedValue([graphProblem]),
+    });
+
+    const selected = await selectCuratedProblems({
+      topics: ['Graph Algorithms'],
+      count: 2,
+    });
+
+    expect(normalizeTopic('graph problems')).toBe('graphs');
+    expect(find).toHaveBeenCalledOnce();
+    expect(find).toHaveBeenCalledWith(
+      expect.objectContaining({
+        $or: [
+          { topics: { $in: ['graphs'] } },
+          { category: { $in: ['graphs'] } },
+          { subtopics: { $in: ['graphs'] } },
+        ],
+      })
+    );
+    expect(selected).toEqual([graphProblem]);
   });
 
   it('excludes already selected problems when filling missing contest slots', async () => {

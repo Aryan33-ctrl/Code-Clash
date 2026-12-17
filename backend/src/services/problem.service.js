@@ -2,7 +2,7 @@ import Problem from '../models/Problem.js';
 import Submission from '../models/Submission.js';
 import User from '../models/User.js';
 import { CURATED_PROBLEMS } from '../data/curatedProblems.js';
-import { DSA_CATEGORIES, DIFFICULTIES } from '../data/topicsCatalog.js';
+import { DSA_CATEGORIES, DIFFICULTIES, normalizeTopics } from '../data/topicsCatalog.js';
 import logger from '../utils/logger.js';
 import AppError from '../utils/AppError.js';
 import { validateProblemTestCases } from '../utils/testCaseValidator.js';
@@ -198,36 +198,19 @@ export async function selectCuratedProblems({
   if (difficulty && difficulty !== 'mixed' && difficulty !== 'all') {
     filter.difficulty = difficulty;
   }
-  if (topics.length > 0) {
-    const lowered = topics.map((t) => t.toLowerCase());
+  const normalizedTopics = normalizeTopics(topics);
+  if (normalizedTopics.length > 0) {
+    const lowered = normalizedTopics;
     filter.$or = [{ topics: { $in: lowered } }, { category: { $in: lowered } }, { subtopics: { $in: lowered } }];
   }
 
   let problems = await Problem.find(filter).select('+hiddenTests');
   problems = problems.filter((p) => validateProblemTestCases(p, { minSamples: 1, minHidden: 1 }).valid);
 
-  if (problems.length < count) {
-    const fallback = await Problem.find({
-      isActive: true,
-      reviewStatus: 'approved',
-      ...(excludedIds.size > 0 ? { _id: { $nin: [...excludedIds] } } : {}),
-    }).select('+hiddenTests');
-    const seen = new Set(problems.map((p) => p._id.toString()));
-    for (const p of fallback) {
-      if (!seen.has(p._id.toString()) && validateProblemTestCases(p, { minSamples: 1, minHidden: 1 }).valid) {
-        problems.push(p);
-      }
-    }
-  }
-
   if (problems.length === 0) {
     logger.warn('No approved problems with valid test cases found; restoring curated problem bank');
     await seedCuratedProblems();
-    const restored = await Problem.find({
-      isActive: true,
-      reviewStatus: 'approved',
-      ...(excludedIds.size > 0 ? { _id: { $nin: [...excludedIds] } } : {}),
-    }).select('+hiddenTests');
+    const restored = await Problem.find(filter).select('+hiddenTests');
     problems = restored.filter((p) =>
       validateProblemTestCases(p, { minSamples: 1, minHidden: 1 }).valid
     );

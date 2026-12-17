@@ -179,6 +179,35 @@ export const DSA_CATEGORIES = [
   },
 ];
 
+const TOPIC_ALIASES = new Map([
+  ['graph', 'graphs'],
+  ['graph-algorithm', 'graphs'],
+  ['graph-algorithms', 'graphs'],
+  ['graph-problem', 'graphs'],
+  ['graph-problems', 'graphs'],
+]);
+
+function topicSlug(value) {
+  return String(value ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+}
+
+export function normalizeTopic(value) {
+  const slug = topicSlug(value);
+  const category = DSA_CATEGORIES.find(
+    (item) => item.id === slug || topicSlug(item.label) === slug
+  );
+  return category?.id || TOPIC_ALIASES.get(slug) || slug;
+}
+
+export function normalizeTopics(topics) {
+  if (!Array.isArray(topics)) return [];
+  return Array.from(new Set(topics.map(normalizeTopic).filter(Boolean)));
+}
+
 export const ALL_SUBTOPICS = Array.from(
   new Set(DSA_CATEGORIES.flatMap((c) => c.subtopics))
 );

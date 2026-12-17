@@ -3,7 +3,7 @@ import config from '../config/index.js';
 import logger from '../utils/logger.js';
 import AppError from '../utils/AppError.js';
 import Problem from '../models/Problem.js';
-import { DSA_CATEGORIES, DIFFICULTIES } from '../data/topicsCatalog.js';
+import { DSA_CATEGORIES, DIFFICULTIES, normalizeTopic } from '../data/topicsCatalog.js';
 import { generateStarterCode } from './driverWrapper.service.js';
 import { validateProblemTestCases } from '../utils/testCaseValidator.js';
 import { judgeSubmission } from './judge.service.js';
@@ -175,14 +175,18 @@ export async function validateGeneratedProblem(problemObj, { hasExecutionEngine 
 }
 
 function buildStructuredPrompt({ category, subtopic, difficulty, executionMode, avoidTitles = [] }) {
-  const catMeta = DSA_CATEGORIES.find((c) => c.id === category) || DSA_CATEGORIES[1];
-  const chosenSubtopic = subtopic || catMeta.subtopics[0];
+  const normalizedCategory = normalizeTopic(category);
+  const catMeta = DSA_CATEGORIES.find((c) => c.id === normalizedCategory) || DSA_CATEGORIES[1];
+  const normalizedSubtopic = normalizeTopic(subtopic);
+  const chosenSubtopic = catMeta.subtopics.includes(normalizedSubtopic)
+    ? normalizedSubtopic
+    : catMeta.subtopics[0];
   const diffLabel = DIFFICULTIES.find((d) => d.id === difficulty)?.id || 'medium';
 
   return `You are a senior competitive programming problem author designing an original DSA problem for CodeClash.
 
 TARGET SPECIFICATION:
-- Category: ${catMeta.label} (${catMeta.id})
+- Category: ${catMeta.label} (${normalizedCategory})
 - Subtopic: ${chosenSubtopic}
 - Difficulty: ${diffLabel}
 - Execution Mode: ${executionMode}
@@ -274,6 +278,7 @@ export async function generateQuestionBatch({
   createdBy = null,
 } = {}) {
   const safeCount = Math.min(Math.max(Number(count) || 1, 1), 5);
+  const normalizedCategory = normalizeTopic(category);
   const hasExecutionEngine = Boolean(config.onlineCompiler?.apiKey || config.judge0?.apiKey);
 
   const existingTitles = (await Problem.find().select('title').lean()).map((p) => p.title);
@@ -281,7 +286,7 @@ export async function generateQuestionBatch({
 
   for (let i = 0; i < safeCount; i += 1) {
     const prompt = buildStructuredPrompt({
-      category,
+      category: normalizedCategory,
       subtopic,
       difficulty,
       executionMode,
@@ -302,9 +307,11 @@ export async function generateQuestionBatch({
       const candidate = {
         title: parsed.title,
         slug: `${slugify(parsed.title)}-${Date.now().toString(36).slice(-4)}`,
-        category,
+        category: normalizedCategory,
         difficulty: parsed.difficulty,
-        topics: Array.from(new Set([category, ...(parsed.topics || []), ...(parsed.subtopics || [])])).map((t) => t.toLowerCase()),
+        topics: Array.from(new Set([normalizedCategory, ...(parsed.topics || []), ...(parsed.subtopics || [])])).map((t) =>
+          t.toLowerCase()
+        ),
         subtopics: (parsed.subtopics || [subtopic].filter(Boolean)).map((t) => t.toLowerCase()),
         statement: parsed.statement,
         inputFormat: parsed.inputFormat,
