@@ -208,6 +208,13 @@ export function normalizeTopics(topics) {
   return Array.from(new Set(topics.map(normalizeTopic).filter(Boolean)));
 }
 
+export function categoryForTopic(value) {
+  const topic = normalizeTopic(value);
+  return DSA_CATEGORIES.find(
+    (category) => category.id === topic || category.subtopics.includes(topic)
+  )?.id;
+}
+
 export const ALL_SUBTOPICS = Array.from(
   new Set(DSA_CATEGORIES.flatMap((c) => c.subtopics))
 );

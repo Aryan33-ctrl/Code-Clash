@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import Problem from '../models/Problem.js';
 import { CURATED_PROBLEMS } from '../data/curatedProblems.js';
 import { selectCuratedProblems } from './problem.service.js';
-import { normalizeTopic } from '../data/topicsCatalog.js';
+import { categoryForTopic, normalizeTopic } from '../data/topicsCatalog.js';
 
 describe('selectCuratedProblems', () => {
   afterEach(() => {
@@ -50,6 +50,8 @@ describe('selectCuratedProblems', () => {
     });
 
     expect(normalizeTopic('graph problems')).toBe('graphs');
+    expect(categoryForTopic('graphs')).toBe('graphs');
+    expect(categoryForTopic('arrays')).toBe('arrays-and-strings');
     expect(find).toHaveBeenCalledOnce();
     expect(find).toHaveBeenCalledWith(
       expect.objectContaining({

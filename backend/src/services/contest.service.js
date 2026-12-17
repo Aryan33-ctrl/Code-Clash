@@ -7,7 +7,7 @@ import { assertHost } from './room.service.js';
 import { SCORING } from './scoring.js';
 import { validateProblemTestCases } from '../utils/testCaseValidator.js';
 import logger from '../utils/logger.js';
-import { normalizeTopics } from '../data/topicsCatalog.js';
+import { categoryForTopic, normalizeTopics } from '../data/topicsCatalog.js';
 
 /**
  * Build a draft contest for a room using selected questions, validated AI batch, or curated DSA bank.
@@ -28,6 +28,7 @@ export async function generateContestForRoom(userId, roomId, { useAi = false, pr
   const topics = normalizeTopics(configuredTopics);
   const explicitIds = problemIds.length > 0 ? problemIds : selectedProblemIds || [];
   let problems = [];
+  let selectionTopics = topics;
   let source = 'curated';
 
   if (explicitIds.length > 0) {
@@ -37,13 +38,27 @@ export async function generateContestForRoom(userId, roomId, { useAi = false, pr
     });
     source = 'curated';
   } else if (useAi) {
+    const categoryTopics = topics.filter((topic) => categoryForTopic(topic) === topic);
+    const generationTopics = categoryTopics.length
+      ? topics.filter((topic) => categoryTopics.includes(categoryForTopic(topic)))
+      : topics;
+    selectionTopics = generationTopics;
     const diffs = ['easy', 'medium', 'hard'];
     for (let i = 0; i < problemCount; i += 1) {
       const targetDiff = difficulty === 'mixed' ? diffs[i % diffs.length] : difficulty;
+      const requestedTopic = generationTopics[i % Math.max(generationTopics.length, 1)] || null;
+      const category = categoryForTopic(requestedTopic) || requestedTopic || 'arrays-and-strings';
+      const categorySubtopics = generationTopics.filter(
+        (topic) => categoryForTopic(topic) === category && topic !== category
+      );
+      const subtopic =
+        requestedTopic && requestedTopic !== category
+          ? requestedTopic
+          : categorySubtopics[i % Math.max(categorySubtopics.length, 1)] || null;
       // eslint-disable-next-line no-await-in-loop
       const batch = await generateQuestionBatch({
-        category: topics[0] || 'arrays-and-strings',
-        subtopic: topics[i % Math.max(topics.length, 1)] || null,
+        category,
+        subtopic,
         difficulty: targetDiff,
         count: 1,
         executionMode: 'function',
@@ -74,7 +89,7 @@ export async function generateContestForRoom(userId, roomId, { useAi = false, pr
       // Fallback to verified curated problem
       // eslint-disable-next-line no-await-in-loop
       const [fallback] = await selectCuratedProblems({
-        topics,
+        topics: selectionTopics,
         difficulty: targetDiff,
         count: 1,
       });
@@ -100,7 +115,7 @@ export async function generateContestForRoom(userId, roomId, { useAi = false, pr
 
   if (uniqueProblems.length < problemCount) {
     const additionalProblems = await selectCuratedProblems({
-      topics,
+      topics: selectionTopics,
       difficulty,
       count: problemCount - uniqueProblems.length,
       excludeProblemIds: uniqueProblems.map((problem) => problem._id.toString()),

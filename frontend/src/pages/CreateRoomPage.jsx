@@ -37,9 +37,13 @@ export default function CreateRoomPage() {
     play('click');
     setForm((prev) => {
       const has = prev.topics.includes(t);
+      const topics =
+        prev.topics.length === 1 && prev.topics[0] === 'arrays' && t !== 'arrays'
+          ? []
+          : prev.topics;
       return {
         ...prev,
-        topics: has ? prev.topics.filter((x) => x !== t) : [...prev.topics, t],
+        topics: has ? prev.topics.filter((x) => x !== t) : [...topics, t],
       };
     });
   }
@@ -53,9 +57,12 @@ export default function CreateRoomPage() {
     if (!topic) return;
 
     play('click');
-    setForm((prev) =>
-      prev.topics.includes(topic) ? prev : { ...prev, topics: [...prev.topics, topic] }
-    );
+    setForm((prev) => {
+      if (prev.topics.includes(topic)) return prev;
+      const topics =
+        prev.topics.length === 1 && prev.topics[0] === 'arrays' ? [] : prev.topics;
+      return { ...prev, topics: [...topics, topic] };
+    });
     setTopicInput('');
   }
 

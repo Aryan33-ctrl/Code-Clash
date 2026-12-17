@@ -56,7 +56,7 @@ describe('generateContestForRoom', () => {
       save: vi.fn(),
     };
     const curatedProblem = {
-      ...CURATED_PROBLEMS[0],
+      ...CURATED_PROBLEMS.find((problem) => problem.category === 'graphs'),
       _id: { toString: () => 'curated-problem-id' },
     };
     const room = {
@@ -64,7 +64,7 @@ describe('generateContestForRoom', () => {
       name: 'Test Room',
       status: 'lobby',
       contestConfig: {
-        topics: ['arrays-and-strings'],
+        topics: ['arrays', 'graphs'],
         difficulty: 'mixed',
         problemCount: 1,
         durationMinutes: 30,
@@ -95,10 +95,13 @@ describe('generateContestForRoom', () => {
 
     expect(invalidGeneratedProblem.save).not.toHaveBeenCalled();
     expect(mocks.selectCuratedProblems).toHaveBeenCalledWith({
-      topics: ['arrays-and-strings'],
+      topics: ['graphs'],
       difficulty: 'easy',
       count: 1,
     });
+    expect(mocks.generateQuestionBatch).toHaveBeenCalledWith(
+      expect.objectContaining({ category: 'graphs', subtopic: null })
+    );
     expect(mocks.contestCreate).toHaveBeenCalledWith(
       expect.objectContaining({
         generationSource: 'curated',
