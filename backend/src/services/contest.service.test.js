@@ -167,4 +167,54 @@ describe('generateContestForRoom', () => {
       excludeProblemIds: ['curated-0', 'curated-1', 'curated-2'],
     });
   });
+
+  it('fills a single-difficulty contest from other difficulties when that topic has too few matches', async () => {
+    const makeProblem = (index, difficulty) => ({
+      ...CURATED_PROBLEMS[index],
+      difficulty,
+      _id: { toString: () => `linked-list-${index}` },
+    });
+    const easyProblem = makeProblem(0, 'easy');
+    const mediumProblem = makeProblem(1, 'medium');
+    const hardProblem = makeProblem(2, 'hard');
+    const room = {
+      _id: 'room-id',
+      name: 'Test Room',
+      status: 'lobby',
+      contestConfig: {
+        topics: ['linkedlist'],
+        difficulty: 'easy',
+        problemCount: 3,
+        durationMinutes: 30,
+        selectedProblemIds: [],
+      },
+      save: vi.fn().mockResolvedValue(undefined),
+    };
+    const contest = {
+      _id: 'contest-id',
+      toPublic: vi.fn(() => ({ id: 'contest-id' })),
+    };
+
+    mocks.assertHost.mockResolvedValue(room);
+    mocks.selectCuratedProblems
+      .mockResolvedValueOnce([easyProblem])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([mediumProblem, hardProblem]);
+    mocks.contestFindOne.mockResolvedValue(null);
+    mocks.contestCreate.mockResolvedValue(contest);
+    mocks.contestFindById.mockReturnValue({
+      populate: vi.fn().mockResolvedValue(contest),
+    });
+
+    await generateContestForRoom('host-id', 'room-id');
+
+    const createdContest = mocks.contestCreate.mock.calls[0][0];
+    expect(createdContest.problems).toHaveLength(3);
+    expect(mocks.selectCuratedProblems).toHaveBeenNthCalledWith(3, {
+      topics: ['linked-lists'],
+      difficulty: 'mixed',
+      count: 2,
+      excludeProblemIds: ['linked-list-0'],
+    });
+  });
 });

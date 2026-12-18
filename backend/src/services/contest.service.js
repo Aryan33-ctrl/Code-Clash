@@ -135,6 +135,28 @@ export async function generateContestForRoom(userId, roomId, { useAi = false, pr
     if (source !== 'curated') source = 'mixed';
   }
 
+  if (uniqueProblems.length < problemCount && difficulty !== 'mixed') {
+    const mixedDifficultyProblems = await selectCuratedProblems({
+      topics: selectionTopics,
+      difficulty: 'mixed',
+      count: problemCount - uniqueProblems.length,
+      excludeProblemIds: uniqueProblems.map((problem) => problem._id.toString()),
+    });
+
+    for (const problem of mixedDifficultyProblems) {
+      if (uniqueProblems.length >= problemCount) break;
+      if (!problem || seen.has(problem._id.toString())) continue;
+
+      const tcCheck = validateProblemTestCases(problem, { minSamples: 1, minHidden: 1 });
+      if (!tcCheck.valid) continue;
+
+      seen.add(problem._id.toString());
+      uniqueProblems.push(problem);
+    }
+
+    if (source !== 'curated') source = 'mixed';
+  }
+
   if (uniqueProblems.length === 0) {
     throw new AppError('Could not prepare any valid problems with verified test cases', 503, 'NO_PROBLEMS');
   }
