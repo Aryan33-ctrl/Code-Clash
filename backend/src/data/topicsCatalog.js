@@ -185,6 +185,9 @@ const TOPIC_ALIASES = new Map([
   ['graph-algorithms', 'graphs'],
   ['graph-problem', 'graphs'],
   ['graph-problems', 'graphs'],
+  ['linkedlist', 'linked-lists'],
+  ['linkedlists', 'linked-lists'],
+  ['strings', 'string-section'],
 ]);
 
 function topicSlug(value) {
@@ -210,6 +213,7 @@ export function normalizeTopics(topics) {
 
 export function categoryForTopic(value) {
   const topic = normalizeTopic(value);
+  if (topic === 'string-section') return 'arrays-and-strings';
   return DSA_CATEGORIES.find(
     (category) => category.id === topic || category.subtopics.includes(topic)
   )?.id;

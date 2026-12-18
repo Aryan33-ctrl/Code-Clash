@@ -70,13 +70,21 @@ export async function auditAndRepairProblems() {
   };
 
   for (const prob of problems) {
+    const verifiedCurated = prob.slug ? curatedBySlug.get(prob.slug) : null;
+    if (prob.source === 'curated' && !verifiedCurated) {
+      if (prob.isActive) {
+        prob.isActive = false;
+        await prob.save();
+      }
+      continue;
+    }
+
     const check = validateProblemTestCases(prob, { minSamples: 1, minHidden: 1 });
     if (check.valid) {
       report.valid += 1;
       continue;
     }
 
-    const verifiedCurated = prob.slug ? curatedBySlug.get(prob.slug) : null;
     if (verifiedCurated && prob.source === 'curated') {
       prob.sampleTests = verifiedCurated.sampleTests;
       prob.hiddenTests = verifiedCurated.hiddenTests;
@@ -207,8 +215,11 @@ export async function selectCuratedProblems({
   let problems = await Problem.find(filter).select('+hiddenTests');
   problems = problems.filter((p) => validateProblemTestCases(p, { minSamples: 1, minHidden: 1 }).valid);
 
-  if (problems.length === 0) {
-    logger.warn('No approved problems with valid test cases found; restoring curated problem bank');
+  if (problems.length < count) {
+    logger.warn(
+      { available: problems.length, requested: count },
+      'Not enough approved problems with valid test cases found; restoring curated problem bank'
+    );
     await seedCuratedProblems();
     const restored = await Problem.find(filter).select('+hiddenTests');
     problems = restored.filter((p) =>

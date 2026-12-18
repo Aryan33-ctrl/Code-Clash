@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import Problem from '../models/Problem.js';
 import { CURATED_PROBLEMS } from '../data/curatedProblems.js';
-import { selectCuratedProblems } from './problem.service.js';
+import { auditAndRepairProblems, selectCuratedProblems } from './problem.service.js';
 import { categoryForTopic, normalizeTopic } from '../data/topicsCatalog.js';
 
 describe('selectCuratedProblems', () => {
@@ -35,7 +35,7 @@ describe('selectCuratedProblems', () => {
     expect(Problem.create).toHaveBeenCalledTimes(CURATED_PROBLEMS.length);
   });
 
-  it('keeps graph requests on graph problems and normalizes common graph topic names', async () => {
+  it('matches graph and linked-list requests using normalized topic names', async () => {
     const graphProblem = {
       ...CURATED_PROBLEMS.find((problem) => problem.category === 'graphs'),
       _id: { toString: () => 'graph-problem-id' },
@@ -45,24 +45,55 @@ describe('selectCuratedProblems', () => {
     });
 
     const selected = await selectCuratedProblems({
-      topics: ['Graph Algorithms'],
-      count: 2,
+      topics: ['Graph Algorithms', 'linkedlist'],
+      count: 1,
     });
 
     expect(normalizeTopic('graph problems')).toBe('graphs');
     expect(categoryForTopic('graphs')).toBe('graphs');
+    expect(normalizeTopic('linkedlist')).toBe('linked-lists');
+    expect(categoryForTopic('linkedlist')).toBe('linked-lists');
+    expect(normalizeTopic('Strings')).toBe('string-section');
+    expect(categoryForTopic('Strings')).toBe('arrays-and-strings');
     expect(categoryForTopic('arrays')).toBe('arrays-and-strings');
     expect(find).toHaveBeenCalledOnce();
     expect(find).toHaveBeenCalledWith(
       expect.objectContaining({
         $or: [
-          { topics: { $in: ['graphs'] } },
-          { category: { $in: ['graphs'] } },
-          { subtopics: { $in: ['graphs'] } },
+          { topics: { $in: ['graphs', 'linked-lists'] } },
+          { category: { $in: ['graphs', 'linked-lists'] } },
+          { subtopics: { $in: ['graphs', 'linked-lists'] } },
         ],
       })
     );
     expect(selected).toEqual([graphProblem]);
+  });
+
+  it('restores the curated bank when a partial match cannot fill the requested count', async () => {
+    const makeProblem = (index) => ({
+      ...CURATED_PROBLEMS[index],
+      _id: { toString: () => `problem-${index}` },
+    });
+    const firstSelection = [makeProblem(0)];
+    const restoredSelection = [0, 1, 2, 3, 4].map(makeProblem);
+    let findCalls = 0;
+
+    vi.spyOn(Problem, 'find').mockImplementation(() => ({
+      select: vi.fn().mockResolvedValue(
+        findCalls++ === 0 ? firstSelection : restoredSelection
+      ),
+    }));
+    vi.spyOn(Problem, 'findOne').mockReturnValue({
+      select: vi.fn().mockResolvedValue(null),
+    });
+    vi.spyOn(Problem, 'create').mockResolvedValue({});
+    vi.spyOn(Problem, 'countDocuments').mockResolvedValue(CURATED_PROBLEMS.length);
+
+    const selected = await selectCuratedProblems({ topics: ['graphs'], count: 5 });
+
+    expect(selected).toHaveLength(5);
+    expect(findCalls).toBe(2);
+    expect(Problem.create).toHaveBeenCalledTimes(CURATED_PROBLEMS.length);
   });
 
   it('excludes already selected problems when filling missing contest slots', async () => {
@@ -85,5 +116,28 @@ describe('selectCuratedProblems', () => {
     );
     expect(selected).toHaveLength(2);
     expect(selected.map((problem) => problem._id.toString())).not.toContain('already-selected');
+  });
+});
+
+describe('auditAndRepairProblems', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('deactivates curated records removed from the current bank', async () => {
+    const obsoleteCuratedProblem = {
+      slug: 'obsolete-curated-problem',
+      source: 'curated',
+      isActive: true,
+      save: vi.fn().mockResolvedValue(undefined),
+    };
+    vi.spyOn(Problem, 'find').mockReturnValue({
+      select: vi.fn().mockResolvedValue([obsoleteCuratedProblem]),
+    });
+
+    await auditAndRepairProblems();
+
+    expect(obsoleteCuratedProblem.isActive).toBe(false);
+    expect(obsoleteCuratedProblem.save).toHaveBeenCalledOnce();
   });
 });
