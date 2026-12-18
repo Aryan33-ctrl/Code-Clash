@@ -7,28 +7,72 @@ import { wrapSourceForExecution } from '../services/driverWrapper.service.js';
 import { compareOutputs } from '../services/judge.service.js';
 
 describe('Curated DSA Question Bank Verification', () => {
-  it('covers every required category and difficulty level', () => {
-    expect(CURATED_PROBLEMS.length).toBeGreaterThanOrEqual(65);
-    const diffIds = DIFFICULTIES.map((d) => d.id);
+  it('contains exactly the requested 150 problems at the specified difficulty levels', () => {
+    expect(CURATED_PROBLEMS).toHaveLength(150);
 
-    for (const cat of DSA_CATEGORIES) {
-      for (const diff of diffIds) {
-        const matches = CURATED_PROBLEMS.filter(
-          (p) => p.category === cat.id && p.difficulty === diff
-        );
-        expect(
-          matches.length,
-          `Missing problem for category=${cat.id}, difficulty=${diff}`
-        ).toBeGreaterThanOrEqual(1);
+    const categories = new Set(DSA_CATEGORIES.map((category) => category.id));
+    const difficultyCounts = Object.fromEntries(DIFFICULTIES.map(({ id }) => [id, 0]));
+    const sectionCounts = {
+      'arrays-and-hashing': 0,
+      'string-section': 0,
+      'two-pointers-and-sliding-window': 0,
+      'binary-search-and-sorting': 0,
+      'linked-list': 0,
+      'stack-and-queue': 0,
+      'recursion-and-backtracking': 0,
+      'binary-trees': 0,
+      'binary-search-tree-and-heaps': 0,
+      graphs: 0,
+      'dynamic-programming-1d': 0,
+      'dynamic-programming-2d-and-knapsack': 0,
+      'greedy-and-intervals': 0,
+      'bit-manipulation-and-mathematics': 0,
+      'advanced-dsa-and-design': 0,
+    };
+
+    for (const problem of CURATED_PROBLEMS) {
+      expect(categories.has(problem.category), `Unknown category: ${problem.category}`).toBe(true);
+      expect(difficultyCounts).toHaveProperty(problem.difficulty);
+      difficultyCounts[problem.difficulty] += 1;
+      for (const section of Object.keys(sectionCounts)) {
+        if (problem.topics.includes(section)) sectionCounts[section] += 1;
       }
     }
+
+    expect(difficultyCounts).toEqual({
+      beginner: 0,
+      easy: 38,
+      medium: 85,
+      hard: 27,
+      advanced: 0,
+    });
+    expect(sectionCounts).toEqual({
+      'arrays-and-hashing': 15,
+      'string-section': 10,
+      'two-pointers-and-sliding-window': 10,
+      'binary-search-and-sorting': 10,
+      'linked-list': 10,
+      'stack-and-queue': 10,
+      'recursion-and-backtracking': 10,
+      'binary-trees': 10,
+      'binary-search-tree-and-heaps': 10,
+      graphs: 15,
+      'dynamic-programming-1d': 10,
+      'dynamic-programming-2d-and-knapsack': 10,
+      'greedy-and-intervals': 10,
+      'bit-manipulation-and-mathematics': 5,
+      'advanced-dsa-and-design': 5,
+    });
   });
 
   it('validates test cases, starter code, and metadata on every problem', () => {
     const slugs = new Set();
+    const titles = new Set();
     for (const p of CURATED_PROBLEMS) {
       expect(slugs.has(p.slug), `Duplicate slug: ${p.slug}`).toBe(false);
       slugs.add(p.slug);
+      expect(titles.has(p.title), `Duplicate title: ${p.title}`).toBe(false);
+      titles.add(p.title);
 
       expect(p.statement.length).toBeGreaterThanOrEqual(30);
       expect(p.timeComplexity).toBeTruthy();
@@ -68,5 +112,5 @@ describe('Curated DSA Question Bank Verification', () => {
         ).toBe(true);
       }
     }
-  }, 60000);
+  }, 180000);
 });
