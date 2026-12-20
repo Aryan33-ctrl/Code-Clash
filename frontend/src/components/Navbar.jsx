@@ -2,7 +2,6 @@ import { useState, useRef, useEffect } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import {
   Bell,
-  Swords,
   Trophy,
   History,
   PlusSquare,
@@ -13,6 +12,7 @@ import {
   X,
   User,
 } from 'lucide-react';
+import codeclashEmblem from '../assets/codeclash-emblem.png';
 import { useAuthStore } from '../stores/authStore';
 import { useToastStore } from '../stores/toastStore';
 import { useAudioStore } from '../stores/audioStore';
@@ -66,8 +66,13 @@ export default function Navbar() {
           onClick={() => play('click')}
           className="group flex items-center gap-2.5"
         >
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-cyan/50 bg-gradient-to-br from-cyan/20 to-surface-100 shadow-cyan-glow transition group-hover:border-cyan">
-            <Swords className="h-5 w-5 text-cyan" />
+          <div className="flex h-11 w-12 items-center justify-center rounded-lg border border-cyan/50 bg-gradient-to-br from-cyan/20 to-surface-100 shadow-cyan-glow transition group-hover:border-cyan">
+            <img
+              src={codeclashEmblem}
+              alt=""
+              aria-hidden="true"
+              className="h-10 w-11 object-contain"
+            />
           </div>
           <div className="leading-none">
             <span className="font-display text-lg font-extrabold tracking-wider text-white">
