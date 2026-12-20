@@ -148,6 +148,7 @@ async function runWithOnlineCompiler({
       code: sourceCode,
       input: stdin ?? '',
     }),
+    signal: AbortSignal.timeout(15000),
   });
 
   if (!res.ok) {
@@ -242,6 +243,7 @@ async function runWithJudge0({
         cpu_time_limit: Math.max(1, Math.ceil((timeLimitMs || 2000) / 1000)),
         memory_limit: Math.max(128000, (memoryLimitMb || 256) * 1000),
       }),
+      signal: AbortSignal.timeout(10000),
     }
   );
 
@@ -264,6 +266,7 @@ async function runWithJudge0({
           'X-RapidAPI-Key': config.judge0.apiKey,
           'X-RapidAPI-Host': config.judge0.apiHost,
         },
+        signal: AbortSignal.timeout(10000),
       }
     );
     if (!statusRes.ok) continue;
@@ -422,7 +425,7 @@ export async function runProblemSamples({ sourceCode, language, problem, customI
       );
     }
 
-    // eslint-disable-next-line no-await-in-loop
+     
     const r = await runTestCase({
       sourceCode: wrappedCode,
       language,
@@ -511,7 +514,7 @@ export async function judgeSubmission({ sourceCode, language, problem, requireFu
   let overall = 'accepted';
 
   for (const test of all) {
-    // eslint-disable-next-line no-await-in-loop
+     
     const r = await runTestCase({
       sourceCode: wrappedCode,
       language,

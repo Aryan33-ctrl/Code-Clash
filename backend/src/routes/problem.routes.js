@@ -1,11 +1,10 @@
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
-import { wrapAsync } from '../middleware/errorHandler.js';
+import { wrapAsync, parseSchema } from '../middleware/errorHandler.js';
 import { requireAuth } from '../middleware/auth.js';
 import { assertObjectId } from '../middleware/sanitize.js';
 import { sendSuccess } from '../utils/apiResponse.js';
-import AppError from '../utils/AppError.js';
 import * as problemService from '../services/problem.service.js';
 
 const router = Router();
@@ -69,11 +68,8 @@ router.post(
   codeRunLimiter,
   wrapAsync(async (req, res) => {
     assertObjectId(req.params.problemId, 'problem ID');
-    const parsed = runSchema.safeParse(req.body);
-    if (!parsed.success) {
-      throw new AppError(parsed.error.errors.map((e) => e.message).join('. '), 400, 'VALIDATION_ERROR');
-    }
-    const result = await problemService.runPracticeProblem(req.params.problemId, parsed.data);
+    const data = parseSchema(runSchema, req.body || {});
+    const result = await problemService.runPracticeProblem(req.params.problemId, data);
     return sendSuccess(res, { result });
   })
 );
@@ -84,14 +80,11 @@ router.post(
   codeRunLimiter,
   wrapAsync(async (req, res) => {
     assertObjectId(req.params.problemId, 'problem ID');
-    const parsed = submitSchema.safeParse(req.body);
-    if (!parsed.success) {
-      throw new AppError(parsed.error.errors.map((e) => e.message).join('. '), 400, 'VALIDATION_ERROR');
-    }
+    const data = parseSchema(submitSchema, req.body || {});
     const submission = await problemService.submitPracticeProblem(
       req.user.id,
       req.params.problemId,
-      parsed.data
+      data
     );
     return sendSuccess(res, { submission });
   })

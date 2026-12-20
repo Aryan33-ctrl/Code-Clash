@@ -133,16 +133,16 @@ export async function listPublicProblems({
 } = {}) {
   const filter = { isActive: true, reviewStatus: 'approved' };
 
-  if (category && category !== 'all') {
+  if (typeof category === 'string' && category && category !== 'all') {
     filter.category = category.toLowerCase();
   }
-  if (topic && topic !== 'all') {
+  if (typeof topic === 'string' && topic && topic !== 'all') {
     filter.topics = topic.toLowerCase();
   }
-  if (difficulty && difficulty !== 'all' && difficulty !== 'mixed') {
+  if (typeof difficulty === 'string' && difficulty && difficulty !== 'all' && difficulty !== 'mixed') {
     filter.difficulty = difficulty.toLowerCase();
   }
-  if (search && search.trim()) {
+  if (typeof search === 'string' && search.trim()) {
     const escaped = search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     filter.$or = [
       { title: { $regex: escaped, $options: 'i' } },
@@ -389,34 +389,43 @@ export async function submitPracticeProblem(userId, problemId, { language, sourc
   submission.judgedAt = new Date();
 
   if (judgeResult.status === 'accepted') {
-    const user = await User.findById(userId);
-    if (user) {
-      const alreadySolved = (user.solvedProblems || []).some((id) => id.equals(problem._id));
-      if (!alreadySolved) {
-        user.solvedProblems.push(problem._id);
-        const xpGain =
-          {
-            beginner: SCORING.xp.acceptedBeginner,
-            easy: SCORING.xp.acceptedEasy,
-            medium: SCORING.xp.acceptedMedium,
-            hard: SCORING.xp.acceptedHard,
-            advanced: SCORING.xp.acceptedAdvanced,
-          }[problem.difficulty] || 20;
-        user.xp += xpGain;
-        user.level = levelFromXp(user.xp);
-        submission.pointsAwarded = xpGain;
-        submission.scored = true;
-      }
+    const xpGain =
+      {
+        beginner: SCORING.xp.acceptedBeginner,
+        easy: SCORING.xp.acceptedEasy,
+        medium: SCORING.xp.acceptedMedium,
+        hard: SCORING.xp.acceptedHard,
+        advanced: SCORING.xp.acceptedAdvanced,
+      }[problem.difficulty] || 20;
 
+    // Atomically claim first-solve XP so concurrent practice accepts cannot double-award XP
+    let user = await User.findOneAndUpdate(
+      { _id: userId, solvedProblems: { $ne: problem._id } },
+      { $addToSet: { solvedProblems: problem._id }, $inc: { xp: xpGain } },
+      { new: true }
+    );
+    if (user) {
+      user.level = levelFromXp(user.xp);
+      submission.pointsAwarded = xpGain;
+      submission.scored = true;
+    } else {
+      user = await User.findById(userId);
+    }
+
+    if (user) {
       const today = new Date().toISOString().slice(0, 10);
       const last = user.lastActivityDate ? user.lastActivityDate.toISOString().slice(0, 10) : null;
+      let streakUpdated = false;
       if (last !== today) {
         const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
         user.currentStreak = last === yesterday ? user.currentStreak + 1 : 1;
         user.bestStreak = Math.max(user.bestStreak, user.currentStreak);
         user.lastActivityDate = new Date();
+        streakUpdated = true;
       }
-      await user.save();
+      if (submission.scored || streakUpdated) {
+        await user.save();
+      }
     }
   }
 

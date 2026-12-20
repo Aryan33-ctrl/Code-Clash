@@ -246,6 +246,7 @@ async function callGeminiStructured(prompt) {
         responseMimeType: 'application/json',
       },
     }),
+    signal: AbortSignal.timeout(30000),
   });
 
   if (!res.ok) {
@@ -294,11 +295,11 @@ export async function generateQuestionBatch({
     });
 
     try {
-      // eslint-disable-next-line no-await-in-loop
+       
       const rawJson = await callGeminiStructured(prompt);
       const parsed = generatedSchema.parse(rawJson);
 
-      // eslint-disable-next-line no-await-in-loop
+       
       const dup = await detectDuplicateProblem(parsed.title, parsed.statement);
 
       const sig = parsed.executionMode === 'function' ? parsed.functionSignature : null;
@@ -344,7 +345,7 @@ export async function generateQuestionBatch({
         createdBy,
       };
 
-      // eslint-disable-next-line no-await-in-loop
+       
       const validation = await validateGeneratedProblem(candidate, { hasExecutionEngine });
       if (dup.isDuplicate) {
         validation.isValid = false;
@@ -354,7 +355,7 @@ export async function generateQuestionBatch({
       const reviewStatus = validation.isValid ? 'pending_review' : 'rejected';
 
       // Store in DB for admin inspection/regeneration, NEVER active until approved
-      // eslint-disable-next-line no-await-in-loop
+       
       const saved = await Problem.create({
         ...candidate,
         reviewStatus,
