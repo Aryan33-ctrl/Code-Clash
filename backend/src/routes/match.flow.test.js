@@ -1,6 +1,10 @@
-import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
 import request from 'supertest';
 import mongoose from 'mongoose';
+import { sendVerificationCode } from '../services/email.service.js';
+vi.mock('../services/email.service.js', () => ({
+  sendVerificationCode: vi.fn().mockResolvedValue(undefined),
+}));
 import createApp from '../app.js';
 import User from '../models/User.js';
 import Room from '../models/Room.js';
@@ -48,19 +52,33 @@ beforeEach(async () => {
     Submission.deleteMany({}),
   ]);
   await seedCuratedProblems();
+  sendVerificationCode.mockReset();
+  sendVerificationCode.mockResolvedValue(undefined);
 });
+
+async function registerAndVerify(payload) {
+  await request(app).post('/api/auth/register').send(payload);
+  const sent = [...sendVerificationCode.mock.calls]
+    .reverse()
+    .map(([msg]) => msg)
+    .find((msg) => msg.to === payload.email);
+  return request(app).post('/api/auth/verify-email').send({
+    email: payload.email,
+    code: sent?.code,
+  });
+}
 
 describe.skipIf(!process.env.RUN_INTEGRATION)('Full Match Flow API', () => {
   it('completes room -> contest -> run samples -> submit -> finish -> stats flow', async () => {
     if (!mongoAvailable) return;
 
-    const p1 = await request(app).post('/api/auth/register').send({
+    const p1 = await registerAndVerify({
       username: 'alpha_host',
       email: 'alpha@example.com',
       password: 'password123',
       displayName: 'Alpha',
     });
-    const p2 = await request(app).post('/api/auth/register').send({
+    const p2 = await registerAndVerify({
       username: 'beta_guest',
       email: 'beta@example.com',
       password: 'password123',
@@ -98,12 +116,12 @@ describe.skipIf(!process.env.RUN_INTEGRATION)('Full Match Flow API', () => {
     expect(contest.problems[0].problem.hiddenTests).toBeUndefined();
     expect(contest.problems[0].problem.referenceSolution).toBeUndefined();
 
-    // Non-host fetching contest must not receive problem bodies pre-match
+    // Non-host fetching contest is denied access pre-match
     const peekRes = await request(app)
       .get(`/api/contests/${contest.id}`)
       .set('Authorization', `Bearer ${t2}`);
-    expect(peekRes.status).toBe(200);
-    expect(peekRes.body.data.contest.problems[0].problem).toBeUndefined();
+    expect(peekRes.status).toBe(403);
+    expect(peekRes.body.error.code).toBe('NOT_HOST');
 
     // Host approves contest
     const appRes = await request(app)

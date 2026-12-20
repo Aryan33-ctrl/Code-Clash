@@ -110,17 +110,40 @@ export function initSocket(httpServer) {
       }
     });
 
+    socket.on('auth:refresh', ({ token } = {}, ack) => {
+      if (!token) {
+        if (typeof ack === 'function') ack({ ok: false, error: 'Token required' });
+        return;
+      }
+      authenticateAccessToken(token)
+        .then((user) => {
+          socket.data.accessToken = token;
+          socket.user = user;
+          if (typeof ack === 'function') ack({ ok: true });
+        })
+        .catch(() => {
+          if (typeof ack === 'function') ack({ ok: false, error: 'INVALID_TOKEN' });
+          socket.disconnect(true);
+        });
+    });
+
     socket.on('disconnect', async () => {
       const roomId = socket.data.roomId;
       if (roomId) {
         try {
-          const lobby = await roomService.setParticipantConnected(
-            roomId,
-            socket.user.id,
-            false
+          const activeSockets = await io.in(`room:${roomId}`).fetchSockets();
+          const stillConnected = activeSockets.some(
+            (s) => s.id !== socket.id && s.user?.id === socket.user.id
           );
-          if (lobby) {
-            io.to(`room:${roomId}`).emit('lobby:update', lobby);
+          if (!stillConnected) {
+            const lobby = await roomService.setParticipantConnected(
+              roomId,
+              socket.user.id,
+              false
+            );
+            if (lobby) {
+              io.to(`room:${roomId}`).emit('lobby:update', lobby);
+            }
           }
         } catch {
           // ignore

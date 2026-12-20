@@ -113,10 +113,9 @@ export const useRoomStore = create((set, get) => ({
       });
     };
 
+    s.on('connect', joinRoomChannel);
     if (s.connected) {
       joinRoomChannel();
-    } else {
-      s.once('connect', joinRoomChannel);
     }
 
     s.on('lobby:update', (lobby) => {

@@ -54,6 +54,7 @@ const matchSchema = new mongoose.Schema(
 );
 
 matchSchema.index({ status: 1, endsAt: 1 });
+matchSchema.index({ 'participants.user': 1, status: 1, finishedAt: -1 });
 
 matchSchema.methods.toPublic = function toPublic() {
   const now = Date.now();

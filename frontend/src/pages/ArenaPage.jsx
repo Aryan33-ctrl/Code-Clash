@@ -386,31 +386,6 @@ export default function ArenaPage() {
     }
   }
 
-  function handleMonacoBeforeMount(monaco) {
-    monaco.editor.defineTheme('codeclash-dark', {
-      base: 'vs-dark',
-      inherit: true,
-      rules: [
-        { token: 'comment', foreground: '64748b', fontStyle: 'italic' },
-        { token: 'keyword', foreground: '00f0ff', fontStyle: 'bold' },
-        { token: 'string', foreground: '34d399' },
-        { token: 'number', foreground: 'fbbf24' },
-        { token: 'type', foreground: '38bdf8' },
-        { token: 'function', foreground: 'e2e8f0' },
-      ],
-      colors: {
-        'editor.background': '#070b14',
-        'editor.foreground': '#e2e8f0',
-        'editorCursor.foreground': '#00f0ff',
-        'editor.lineHighlightBackground': '#101829',
-        'editorLineNumber.foreground': '#475569',
-        'editorLineNumber.activeForeground': '#00f0ff',
-        'editor.selectionBackground': '#0891b244',
-        'editorIndentGuide.background1': '#182238',
-      },
-    });
-  }
-
   function handleResizeStart(event, target) {
     event.preventDefault();
     event.currentTarget.setPointerCapture(event.pointerId);

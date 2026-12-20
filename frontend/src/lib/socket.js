@@ -8,16 +8,14 @@ let socket = null;
  * Reuses existing instance even while connecting to prevent duplicate listeners/leaks.
  */
 export function getSocket() {
-  const token = getAccessToken();
   if (socket) {
-    socket.auth = { token };
     return socket;
   }
 
   socket = io('/', {
     path: '/socket.io',
     autoConnect: false,
-    auth: { token },
+    auth: (cb) => cb({ token: getAccessToken() }),
     withCredentials: true,
     reconnection: true,
     reconnectionAttempts: 10,
@@ -31,7 +29,6 @@ export function connectSocket() {
   const s = getSocket();
   const token = getAccessToken();
   if (!token) return s;
-  s.auth = { token };
   if (!s.connected) s.connect();
   return s;
 }

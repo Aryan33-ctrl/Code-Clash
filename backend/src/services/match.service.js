@@ -31,8 +31,23 @@ export async function startMatch(userId, roomId) {
     throw new AppError('Generate and approve a contest first', 400, 'NO_CONTEST');
   }
 
-  const contest = await Contest.findById(room.contest);
-  if (!contest || !contest.hostApproved || contest.status !== 'ready') {
+  // Atomically claim room ('lobby' -> 'starting') and contest ('ready' -> 'active')
+  const claimedRoom = await Room.findOneAndUpdate(
+    { _id: room._id, host: userId, status: 'lobby' },
+    { $set: { status: 'starting' } },
+    { new: true }
+  );
+  if (!claimedRoom) {
+    throw new AppError('Match is already starting or room is not in lobby', 400, 'CANNOT_START');
+  }
+
+  const contest = await Contest.findOneAndUpdate(
+    { _id: claimedRoom.contest, hostApproved: true, status: 'ready' },
+    { $set: { status: 'active' } },
+    { new: true }
+  );
+  if (!contest) {
+    await Room.findByIdAndUpdate(claimedRoom._id, { status: 'lobby' });
     throw new AppError('Contest must be approved before start', 400, 'CONTEST_NOT_READY');
   }
 
@@ -47,7 +62,7 @@ export async function startMatch(userId, roomId) {
     contest.problems.map((p) => [p.problem.toString(), p.points])
   );
 
-  const participants = room.participants.map((p) => ({
+  const participants = claimedRoom.participants.map((p) => ({
     user: p.user,
     displayName: p.displayName,
     username: p.username,
@@ -66,24 +81,28 @@ export async function startMatch(userId, roomId) {
     xpEarned: 0,
   }));
 
-  const match = await Match.create({
-    room: room._id,
-    contest: contest._id,
-    mode: room.mode,
-    status: 'countdown',
-    startsAt,
-    endsAt,
-    durationMinutes: contest.durationMinutes,
-    participants,
-    problemIds,
-  });
-
-  room.status = 'starting';
-  room.match = match._id;
-  await room.save();
-
-  contest.status = 'active';
-  await contest.save();
+  let match;
+  try {
+    match = await Match.create({
+      room: claimedRoom._id,
+      contest: contest._id,
+      mode: claimedRoom.mode,
+      status: 'countdown',
+      startsAt,
+      endsAt,
+      durationMinutes: contest.durationMinutes,
+      participants,
+      problemIds,
+    });
+    claimedRoom.match = match._id;
+    await claimedRoom.save();
+  } catch (err) {
+    await Promise.all([
+      Room.findByIdAndUpdate(claimedRoom._id, { status: 'lobby' }),
+      Contest.findByIdAndUpdate(contest._id, { status: 'ready' }),
+    ]);
+    throw err;
+  }
 
   // Schedule transition to running
   scheduleMatchTimers(match._id);
@@ -92,8 +111,8 @@ export async function startMatch(userId, roomId) {
   const { getIo } = await import('../socket/index.js').catch(() => ({ getIo: () => null }));
   const io = getIo?.();
   if (io) {
-    io.to(`room:${room._id}`).emit('lobby:update', room.toLobbyState());
-    io.to(`room:${room._id}`).emit('match:state', match.toPublic());
+    io.to(`room:${claimedRoom._id}`).emit('lobby:update', claimedRoom.toLobbyState());
+    io.to(`room:${claimedRoom._id}`).emit('match:state', match.toPublic());
   }
 
   return match.toPublic();
@@ -228,9 +247,6 @@ export async function submitCode(userId, matchId, { problemId, language, sourceC
     submittedAt: new Date(),
   });
 
-  pr.attempts += 1;
-  if (pr.status === 'unsolved') pr.status = 'attempted';
-
   let judgeResult;
   try {
     judgeResult = await judgeSubmission({ sourceCode, language, problem });
@@ -239,7 +255,6 @@ export async function submitCode(userId, matchId, { problemId, language, sourceC
     submission.status = 'internal_error';
     submission.judgedAt = new Date();
     await submission.save();
-    await match.save();
     throw new AppError('Judging failed', 503, 'JUDGE_FAILED');
   }
 
@@ -249,31 +264,117 @@ export async function submitCode(userId, matchId, { problemId, language, sourceC
   submission.testResults = judgeResult.testResults;
   submission.judgedAt = new Date();
 
-  // Scoring: only first accept awards points
-  if (judgeResult.status === 'accepted' && pr.status !== 'accepted') {
+  // Atomically increment attempts for this participant+problem without touching other players
+  let latestMatch = await Match.findOneAndUpdate(
+    {
+      _id: match._id,
+      status: 'running',
+      participants: {
+        $elemMatch: {
+          user: userId,
+          completedAt: null,
+          'problemResults.problemId': problem._id,
+        },
+      },
+    },
+    { $inc: { 'participants.$[p].problemResults.$[pr].attempts': 1 } },
+    {
+      new: true,
+      arrayFilters: [
+        { 'p.user': userId, 'p.completedAt': null },
+        { 'pr.problemId': problem._id },
+      ],
+    }
+  );
+
+  if (!latestMatch) {
+    await submission.save();
+    throw new AppError('Match is no longer accepting submissions', 400, 'MATCH_NOT_RUNNING');
+  }
+
+  const updatedParticipant = latestMatch.participants.find((p) => p.user.equals(userId));
+  const updatedPr = updatedParticipant?.problemResults.find((r) => r.problemId.equals(problemId));
+
+  // Scoring: only first accept awards points (atomic guard prevents double scoring)
+  if (judgeResult.status === 'accepted' && updatedPr && updatedPr.status !== 'accepted') {
     const secondsFromStart = Math.max(
       0,
-      Math.floor((Date.now() - match.startsAt.getTime()) / 1000)
+      Math.floor((Date.now() - latestMatch.startsAt.getTime()) / 1000)
     );
-    pr.status = 'accepted';
-    pr.acceptedAtSeconds = secondsFromStart;
-    const penalty = (pr.attempts - 1) * SCORING.wrongSubmissionPenaltySeconds;
-    participant.score += pr.points;
-    participant.problemsSolved += 1;
-    participant.penaltySeconds += secondsFromStart + penalty;
-    submission.pointsAwarded = pr.points;
-    submission.scored = true;
+    const penalty = Math.max(0, updatedPr.attempts - 1) * SCORING.wrongSubmissionPenaltySeconds;
+    const scoredMatch = await Match.findOneAndUpdate(
+      {
+        _id: match._id,
+        status: 'running',
+        participants: {
+          $elemMatch: {
+            user: userId,
+            completedAt: null,
+            problemResults: {
+              $elemMatch: { problemId: problem._id, status: { $ne: 'accepted' } },
+            },
+          },
+        },
+      },
+      {
+        $set: {
+          'participants.$[p].problemResults.$[pr].status': 'accepted',
+          'participants.$[p].problemResults.$[pr].acceptedAtSeconds': secondsFromStart,
+        },
+        $inc: {
+          'participants.$[p].score': updatedPr.points,
+          'participants.$[p].problemsSolved': 1,
+          'participants.$[p].penaltySeconds': secondsFromStart + penalty,
+        },
+      },
+      {
+        new: true,
+        arrayFilters: [
+          { 'p.user': userId, 'p.completedAt': null },
+          { 'pr.problemId': problem._id, 'pr.status': { $ne: 'accepted' } },
+        ],
+      }
+    );
+    if (scoredMatch) {
+      latestMatch = scoredMatch;
+      submission.pointsAwarded = updatedPr.points;
+      submission.scored = true;
+    }
+  } else if (judgeResult.status !== 'accepted' && updatedPr?.status === 'unsolved') {
+    const attemptedMatch = await Match.findOneAndUpdate(
+      {
+        _id: match._id,
+        status: 'running',
+        participants: {
+          $elemMatch: {
+            user: userId,
+            completedAt: null,
+            problemResults: {
+              $elemMatch: { problemId: problem._id, status: 'unsolved' },
+            },
+          },
+        },
+      },
+      { $set: { 'participants.$[p].problemResults.$[pr].status': 'attempted' } },
+      {
+        new: true,
+        arrayFilters: [
+          { 'p.user': userId, 'p.completedAt': null },
+          { 'pr.problemId': problem._id, 'pr.status': 'unsolved' },
+        ],
+      }
+    );
+    if (attemptedMatch) latestMatch = attemptedMatch;
   }
 
   await submission.save();
-  await match.save();
 
   // Broadcast leaderboard
   const { getIo } = await import('../socket/index.js').catch(() => ({ getIo: () => null }));
   const io = getIo?.();
   if (io) {
-    io.to(`room:${match.room}`).emit('match:state', match.toPublic());
-    io.to(`room:${match.room}`).emit('submission:result', {
+    io.to(`room:${latestMatch.room}`).emit('match:state', latestMatch.toPublic());
+    io.to(`room:${latestMatch.room}`).emit('submission:result', {
       userId: userId.toString(),
       submission: submission.toPublic({ includeSource: false }),
     });
@@ -342,18 +443,33 @@ export async function completeParticipant(userId, matchId) {
  * Finalize match: ranks, XP, rating.
  */
 export async function finishMatch(matchId) {
-  const match = await Match.findById(matchId);
-  if (!match || match.status === 'finished') return match?.toPublic?.() || null;
+  const prevTimers = scheduled.get(String(matchId));
+  if (prevTimers) {
+    prevTimers.forEach(clearTimeout);
+    scheduled.delete(String(matchId));
+  }
 
-  match.status = 'finished';
-  match.finishedAt = new Date();
+  // Atomically claim transition so concurrent timer + completeParticipant cannot double-award XP/Elo
+  const match = await Match.findOneAndUpdate(
+    { _id: matchId, status: { $in: ['countdown', 'running'] } },
+    { $set: { status: 'finished', finishedAt: new Date() } },
+    { new: true }
+  );
+  if (!match) {
+    const existing = await Match.findById(matchId);
+    return existing?.toPublic?.() || null;
+  }
 
   rankParticipants(match.participants);
 
-  // Load current ratings for Elo
+  // Batch-load current ratings and problem difficulties (avoids N+1 queries)
   const userIds = match.participants.map((p) => p.user);
-  const users = await User.find({ _id: { $in: userIds } });
+  const [users, problemDocs] = await Promise.all([
+    User.find({ _id: { $in: userIds } }),
+    Problem.find({ _id: { $in: match.problemIds } }).select('difficulty').lean(),
+  ]);
   const userMap = new Map(users.map((u) => [u._id.toString(), u]));
+  const difficultyById = new Map(problemDocs.map((d) => [d._id.toString(), d.difficulty]));
 
   match.participants.forEach((p) => {
     const u = userMap.get(p.user.toString());
@@ -371,13 +487,11 @@ export async function finishMatch(matchId) {
     p.ratingDelta = deltas[i];
     const isWinner = p.rank === winnerRank;
 
-    // Difficulty counts for XP
     const difficultyCounts = { beginner: 0, easy: 0, medium: 0, hard: 0, advanced: 0 };
     for (const pr of p.problemResults) {
       if (pr.status === 'accepted') {
-        // eslint-disable-next-line no-await-in-loop
-        const prob = await Problem.findById(pr.problemId).select('difficulty');
-        if (prob) difficultyCounts[prob.difficulty] = (difficultyCounts[prob.difficulty] || 0) + 1;
+        const diff = difficultyById.get(pr.problemId.toString());
+        if (diff) difficultyCounts[diff] = (difficultyCounts[diff] || 0) + 1;
       }
     }
 
@@ -407,7 +521,6 @@ export async function finishMatch(matchId) {
       user.lastActivityDate = new Date();
     }
 
-    // eslint-disable-next-line no-await-in-loop
     await user.save();
   }
 

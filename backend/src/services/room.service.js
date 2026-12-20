@@ -19,7 +19,7 @@ export async function createRoom(userId, options = {}) {
   let code;
   for (let attempt = 0; attempt < 8; attempt += 1) {
     code = Room.generateCode();
-    // eslint-disable-next-line no-await-in-loop
+     
     const exists = await Room.exists({ code });
     if (!exists) break;
   }

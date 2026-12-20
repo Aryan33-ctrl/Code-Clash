@@ -1,10 +1,9 @@
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
-import { wrapAsync } from '../middleware/errorHandler.js';
+import { wrapAsync, parseSchema } from '../middleware/errorHandler.js';
 import { requireAuth } from '../middleware/auth.js';
 import { sendSuccess } from '../utils/apiResponse.js';
-import AppError from '../utils/AppError.js';
 import * as matchService from '../services/match.service.js';
 
 const router = Router();
@@ -66,11 +65,8 @@ router.post(
   requireAuth,
   execLimiter,
   wrapAsync(async (req, res) => {
-    const parsed = runSchema.safeParse(req.body);
-    if (!parsed.success) {
-      throw new AppError(parsed.error.errors.map((e) => e.message).join('. '), 400, 'VALIDATION_ERROR');
-    }
-    const result = await matchService.runSampleTests(req.user.id, req.params.matchId, parsed.data);
+    const data = parseSchema(runSchema, req.body || {});
+    const result = await matchService.runSampleTests(req.user.id, req.params.matchId, data);
     return sendSuccess(res, { result });
   })
 );
@@ -80,11 +76,8 @@ router.post(
   requireAuth,
   execLimiter,
   wrapAsync(async (req, res) => {
-    const parsed = submitSchema.safeParse(req.body);
-    if (!parsed.success) {
-      throw new AppError(parsed.error.errors.map((e) => e.message).join('. '), 400, 'VALIDATION_ERROR');
-    }
-    const submission = await matchService.submitCode(req.user.id, req.params.matchId, parsed.data);
+    const data = parseSchema(submitSchema, req.body || {});
+    const submission = await matchService.submitCode(req.user.id, req.params.matchId, data);
     return sendSuccess(res, { submission });
   })
 );

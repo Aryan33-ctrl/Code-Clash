@@ -179,6 +179,7 @@ export const useMatchStore = create((set, get) => ({
     s.off('match:state');
     s.off('match:finished');
     s.off('submission:result');
+    s.off('connect');
 
     const syncAndJoin = () => {
       if (roomId) {
@@ -189,10 +190,9 @@ export const useMatchStore = create((set, get) => ({
       });
     };
 
+    s.on('connect', syncAndJoin);
     if (s.connected) {
       syncAndJoin();
-    } else {
-      s.once('connect', syncAndJoin);
     }
 
     s.on('match:state', (match) => {

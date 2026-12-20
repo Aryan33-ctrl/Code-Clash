@@ -1,9 +1,8 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { wrapAsync } from '../middleware/errorHandler.js';
+import { wrapAsync, parseSchema } from '../middleware/errorHandler.js';
 import { requireAuth } from '../middleware/auth.js';
 import { sendSuccess } from '../utils/apiResponse.js';
-import AppError from '../utils/AppError.js';
 import * as roomService from '../services/room.service.js';
 import { emitToRoom } from '../socket/index.js';
 
@@ -20,19 +19,25 @@ const createSchema = z.object({
   durationMinutes: z.number().int().min(5).max(360).optional(),
 });
 
+const updateConfigSchema = z.object({
+  topics: z.array(z.string()).max(20).optional(),
+  difficulty: z.enum(['beginner', 'easy', 'medium', 'hard', 'advanced', 'mixed']).optional(),
+  problemCount: z.number().int().min(1).max(10).optional(),
+  selectedProblemIds: z.array(z.string()).max(10).optional(),
+  durationMinutes: z.number().int().min(5).max(360).optional(),
+  languages: z.array(z.enum(['python', 'javascript', 'cpp', 'java'])).min(1).max(4).optional(),
+});
+
 const joinSchema = z.object({
-  code: z.string().trim().min(4).max(10),
+  code: z.string().trim().min(4, 'Invite code required').max(10, 'Invite code required'),
 });
 
 router.post(
   '/',
   requireAuth,
   wrapAsync(async (req, res) => {
-    const parsed = createSchema.safeParse(req.body || {});
-    if (!parsed.success) {
-      throw new AppError(parsed.error.errors.map((e) => e.message).join('. '), 400, 'VALIDATION_ERROR');
-    }
-    const lobby = await roomService.createRoom(req.user.id, parsed.data);
+    const data = parseSchema(createSchema, req.body || {});
+    const lobby = await roomService.createRoom(req.user.id, data);
     return sendSuccess(res, { room: lobby }, 201);
   })
 );
@@ -41,11 +46,8 @@ router.post(
   '/join',
   requireAuth,
   wrapAsync(async (req, res) => {
-    const parsed = joinSchema.safeParse(req.body || {});
-    if (!parsed.success) {
-      throw new AppError('Invite code required', 400, 'VALIDATION_ERROR');
-    }
-    const lobby = await roomService.joinRoom(req.user.id, parsed.data.code);
+    const data = parseSchema(joinSchema, req.body || {});
+    const lobby = await roomService.joinRoom(req.user.id, data.code);
     emitToRoom(lobby.id, 'lobby:update', lobby);
     return sendSuccess(res, { room: lobby });
   })
@@ -98,10 +100,11 @@ router.patch(
   '/:roomId/config',
   requireAuth,
   wrapAsync(async (req, res) => {
+    const data = parseSchema(updateConfigSchema, req.body || {});
     const lobby = await roomService.updateContestConfig(
       req.user.id,
       req.params.roomId,
-      req.body || {}
+      data
     );
     emitToRoom(req.params.roomId, 'lobby:update', lobby);
     return sendSuccess(res, { room: lobby });
