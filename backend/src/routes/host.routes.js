@@ -1,10 +1,9 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { wrapAsync } from '../middleware/errorHandler.js';
+import { wrapAsync, parseSchema } from '../middleware/errorHandler.js';
 import { requireAuth, requireHost } from '../middleware/auth.js';
 import { assertObjectId } from '../middleware/sanitize.js';
 import { sendSuccess } from '../utils/apiResponse.js';
-import AppError from '../utils/AppError.js';
 import * as hostContestService from '../services/hostContest.service.js';
 
 const router = Router();
@@ -105,11 +104,8 @@ router.get(
 router.post(
   '/contests',
   wrapAsync(async (req, res) => {
-    const parsed = contestPayloadSchema.safeParse(req.body || {});
-    if (!parsed.success) {
-      throw new AppError(parsed.error.errors.map((e) => e.message).join('. '), 400, 'VALIDATION_ERROR');
-    }
-    const contest = await hostContestService.createHostContest(req.user, parsed.data);
+    const data = parseSchema(contestPayloadSchema, req.body || {});
+    const contest = await hostContestService.createHostContest(req.user, data);
     return sendSuccess(res, { contest }, 201);
   })
 );
@@ -127,11 +123,8 @@ router.patch(
   '/contests/:contestId',
   wrapAsync(async (req, res) => {
     assertObjectId(req.params.contestId, 'contest ID');
-    const parsed = contestPayloadSchema.partial().safeParse(req.body || {});
-    if (!parsed.success) {
-      throw new AppError(parsed.error.errors.map((e) => e.message).join('. '), 400, 'VALIDATION_ERROR');
-    }
-    const contest = await hostContestService.updateHostContest(req.params.contestId, req.user, parsed.data);
+    const data = parseSchema(contestPayloadSchema.partial(), req.body || {});
+    const contest = await hostContestService.updateHostContest(req.params.contestId, req.user, data);
     return sendSuccess(res, { contest });
   })
 );
@@ -175,11 +168,8 @@ router.post(
 router.post(
   '/problems',
   wrapAsync(async (req, res) => {
-    const parsed = customProblemSchema.safeParse(req.body || {});
-    if (!parsed.success) {
-      throw new AppError(parsed.error.errors.map((e) => e.message).join('. '), 400, 'VALIDATION_ERROR');
-    }
-    const problem = await hostContestService.createHostCustomQuestion(req.user, parsed.data);
+    const data = parseSchema(customProblemSchema, req.body || {});
+    const problem = await hostContestService.createHostCustomQuestion(req.user, data);
     return sendSuccess(res, { problem }, 201);
   })
 );

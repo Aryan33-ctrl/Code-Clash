@@ -79,6 +79,9 @@ const contestSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+contestSchema.index({ visibility: 1, status: 1, isDeleted: 1, room: 1 });
+contestSchema.index({ host: 1, isDeleted: 1, room: 1 });
+
 contestSchema.statics.generateInviteCode = function generateInviteCode() {
   const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   let code = '';

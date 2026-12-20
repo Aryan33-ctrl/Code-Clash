@@ -55,7 +55,7 @@ export async function generateContestForRoom(userId, roomId, { useAi = false, pr
         requestedTopic && requestedTopic !== category
           ? requestedTopic
           : categorySubtopics[i % Math.max(categorySubtopics.length, 1)] || null;
-      // eslint-disable-next-line no-await-in-loop
+       
       const batch = await generateQuestionBatch({
         category,
         subtopic,
@@ -75,7 +75,7 @@ export async function generateContestForRoom(userId, roomId, { useAi = false, pr
         if (doc && tcCheck.valid) {
           doc.reviewStatus = 'approved';
           doc.isActive = true;
-          // eslint-disable-next-line no-await-in-loop
+           
           await doc.save();
           problems.push(doc);
           source = source === 'curated' ? 'mixed' : 'ai';
@@ -87,7 +87,7 @@ export async function generateContestForRoom(userId, roomId, { useAi = false, pr
         );
       }
       // Fallback to verified curated problem
-      // eslint-disable-next-line no-await-in-loop
+       
       const [fallback] = await selectCuratedProblems({
         topics: selectionTopics,
         difficulty: targetDiff,

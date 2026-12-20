@@ -12,7 +12,7 @@ import { createCustomProblem } from './problem.service.js';
 async function generateUniqueInviteCode() {
   for (let i = 0; i < 10; i += 1) {
     const code = Contest.generateInviteCode();
-    // eslint-disable-next-line no-await-in-loop
+     
     const exists = await Contest.exists({ inviteCode: code });
     if (!exists) return code;
   }
@@ -451,7 +451,11 @@ export async function getHostContestAnalytics(contestId, user) {
 export async function exportHostContestCsv(contestId, user) {
   const leaderboard = await getContestParticipantsAndLeaderboard(contestId, user);
   const header = ['Rank', 'Username', 'Display Name', 'Score', 'Problems Solved', 'Penalty (s)', 'Negative Marks', 'Joined At'];
-  const escapeCsv = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`;
+  const escapeCsv = (val) => {
+    const str = String(val ?? '');
+    const safe = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
+    return `"${safe.replace(/"/g, '""')}"`;
+  };
 
   const rows = leaderboard.map((p) =>
     [
@@ -554,21 +558,28 @@ export async function joinContest(userId, { contestId = null, inviteCode = null 
       throw new AppError('Contest participant limit reached', 400, 'CONTEST_FULL');
     }
 
-    participant = await ContestParticipant.create({
-      contest: contest._id,
-      user: user._id,
-      displayName: user.displayName,
-      username: user.username,
-      startedAt: new Date(),
-      problemResults: contest.problems.map((cp) => ({
-        problemId: cp.problem,
-        status: 'unsolved',
-        attempts: 0,
-        wrongAttempts: 0,
-        pointsAwarded: 0,
-        negativeMarksApplied: 0,
-      })),
-    });
+    try {
+      participant = await ContestParticipant.create({
+        contest: contest._id,
+        user: user._id,
+        displayName: user.displayName,
+        username: user.username,
+        startedAt: new Date(),
+        problemResults: contest.problems.map((cp) => ({
+          problemId: cp.problem,
+          status: 'unsolved',
+          attempts: 0,
+          wrongAttempts: 0,
+          pointsAwarded: 0,
+          negativeMarksApplied: 0,
+        })),
+      });
+    } catch (err) {
+      if (err.code === 11000) {
+        participant = await ContestParticipant.findOne({ contest: contest._id, user: user._id });
+      }
+      if (!participant) throw err;
+    }
   }
 
   return {
@@ -705,7 +716,6 @@ export async function submitContestCode(userId, contestId, { problemId, language
       pr.acceptedAtSeconds = elapsedSec;
       pr.pointsAwarded = cpEntry.points;
       participant.problemsSolved += 1;
-      participant.score = Math.max(0, participant.score + cpEntry.points);
       participant.penaltySeconds += elapsedSec + pr.wrongAttempts * wrongSec;
       submission.pointsAwarded = earned;
       submission.scored = true;
@@ -718,10 +728,20 @@ export async function submitContestCode(userId, contestId, { problemId, language
       if (negPerWrong > 0) {
         pr.negativeMarksApplied += negPerWrong;
         participant.negativeMarksTotal += negPerWrong;
-        participant.score = Math.max(0, participant.score - negPerWrong);
       }
     }
   }
+
+  // Recompute total score from accepted problem points minus cumulative negative marks
+  const totalEarned = participant.problemResults.reduce(
+    (sum, r) => sum + (r.status === 'accepted' ? r.pointsAwarded || 0 : 0),
+    0
+  );
+  const totalNegative = participant.problemResults.reduce(
+    (sum, r) => sum + (r.negativeMarksApplied || 0),
+    0
+  );
+  participant.score = Math.max(0, totalEarned - totalNegative);
 
   await Promise.all([submission.save(), participant.save()]);
 

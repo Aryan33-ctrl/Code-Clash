@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
-import { wrapAsync } from '../middleware/errorHandler.js';
+import { wrapAsync, parseSchema } from '../middleware/errorHandler.js';
 import { requireAuth, optionalAuth } from '../middleware/auth.js';
 import { assertObjectId } from '../middleware/sanitize.js';
 import { sendSuccess } from '../utils/apiResponse.js';
@@ -147,12 +147,9 @@ router.post(
   execLimiter,
   wrapAsync(async (req, res) => {
     assertObjectId(req.params.contestId, 'contest ID');
-    const parsed = runSchema.safeParse(req.body || {});
-    if (!parsed.success) {
-      throw new AppError(parsed.error.errors.map((e) => e.message).join('. '), 400, 'VALIDATION_ERROR');
-    }
-    assertObjectId(parsed.data.problemId, 'problem ID');
-    const result = await hostContestService.runContestSample(req.user.id, req.params.contestId, parsed.data);
+    const data = parseSchema(runSchema, req.body || {});
+    assertObjectId(data.problemId, 'problem ID');
+    const result = await hostContestService.runContestSample(req.user.id, req.params.contestId, data);
     return sendSuccess(res, { result });
   })
 );
@@ -163,12 +160,9 @@ router.post(
   execLimiter,
   wrapAsync(async (req, res) => {
     assertObjectId(req.params.contestId, 'contest ID');
-    const parsed = submitSchema.safeParse(req.body || {});
-    if (!parsed.success) {
-      throw new AppError(parsed.error.errors.map((e) => e.message).join('. '), 400, 'VALIDATION_ERROR');
-    }
-    assertObjectId(parsed.data.problemId, 'problem ID');
-    const data = await hostContestService.submitContestCode(req.user.id, req.params.contestId, parsed.data);
+    const payload = parseSchema(submitSchema, req.body || {});
+    assertObjectId(payload.problemId, 'problem ID');
+    const data = await hostContestService.submitContestCode(req.user.id, req.params.contestId, payload);
     return sendSuccess(res, data);
   })
 );
