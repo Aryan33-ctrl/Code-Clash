@@ -135,6 +135,8 @@ const userSchema = new mongoose.Schema(
 // Indexes (unique already on username/email via schema)
 userSchema.index({ rating: -1 });
 userSchema.index({ xp: -1 });
+userSchema.index({ isActive: 1, rating: -1 });
+userSchema.index({ isActive: 1, xp: -1 });
 
 /**
  * Hash a plain-text password with argon2.

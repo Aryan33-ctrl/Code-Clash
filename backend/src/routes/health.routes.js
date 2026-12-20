@@ -40,13 +40,21 @@ router.get('/ready', wrapAsync(async (_req, res) => {
     checks.mongodb = false;
   }
 
-  // Redis
+  // Redis (bounded timeout so readiness returns 503 promptly if Redis is offline)
+  let timer;
   try {
     const redis = getRedisClient();
-    const pong = await redis.ping();
+    const pong = await Promise.race([
+      redis.ping(),
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error('Redis ping timeout')), 500);
+      }),
+    ]);
     checks.redis = pong === 'PONG';
   } catch {
     checks.redis = false;
+  } finally {
+    if (timer) clearTimeout(timer);
   }
 
   const ready = checks.mongodb && checks.redis;

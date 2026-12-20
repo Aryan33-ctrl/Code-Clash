@@ -401,7 +401,10 @@ export async function logoutUser(rawRefreshToken, rawAccessToken = null) {
 
   if (rawAccessToken) {
     try {
-      const payload = jwt.verify(rawAccessToken, config.jwt.accessSecret, { ignoreExpiration: false });
+      const payload = jwt.verify(rawAccessToken, config.jwt.accessSecret, {
+        algorithms: ['HS256'],
+        ignoreExpiration: false,
+      });
       if (payload?.jti) {
         await revokeAccessToken(payload.jti, payload.exp);
       }

@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { wrapAsync } from '../middleware/errorHandler.js';
+import { wrapAsync, parseSchema } from '../middleware/errorHandler.js';
 import { requireAuth, requireAdmin } from '../middleware/auth.js';
 import { assertObjectId } from '../middleware/sanitize.js';
 import { sendSuccess } from '../utils/apiResponse.js';
@@ -93,10 +93,10 @@ router.get(
   '/users',
   wrapAsync(async (req, res) => {
     const filter = {};
-    if (req.query.role && ['student', 'host', 'admin'].includes(req.query.role)) {
+    if (typeof req.query.role === 'string' && ['student', 'host', 'admin'].includes(req.query.role)) {
       filter.role = req.query.role;
     }
-    if (req.query.search && req.query.search.trim()) {
+    if (typeof req.query.search === 'string' && req.query.search.trim()) {
       const escaped = req.query.search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       filter.$or = [
         { username: { $regex: escaped, $options: 'i' } },
@@ -117,23 +117,20 @@ router.patch(
   '/users/:userId/role',
   wrapAsync(async (req, res) => {
     assertObjectId(req.params.userId, 'user ID');
-    const parsed = updateRoleSchema.safeParse(req.body);
-    if (!parsed.success) {
-      throw new AppError(parsed.error.errors.map((e) => e.message).join('. '), 400, 'VALIDATION_ERROR');
-    }
+    const data = parseSchema(updateRoleSchema, req.body || {});
 
     const user = await User.findById(req.params.userId);
     if (!user) throw new AppError('User not found', 404, 'USER_NOT_FOUND');
 
     if (
       user._id.equals(req.user.id) &&
-      ((parsed.data.role && parsed.data.role !== 'admin') || parsed.data.isActive === false)
+      ((data.role && data.role !== 'admin') || data.isActive === false)
     ) {
       throw new AppError('Admins cannot demote or deactivate their own account', 400, 'SELF_DEMOTION_BLOCKED');
     }
 
-    if (parsed.data.role) user.role = parsed.data.role;
-    if (typeof parsed.data.isActive === 'boolean') user.isActive = parsed.data.isActive;
+    if (data.role) user.role = data.role;
+    if (typeof data.isActive === 'boolean') user.isActive = data.isActive;
     await user.save();
 
     // Force immediate permission/session refresh for modified user
@@ -150,16 +147,16 @@ router.get(
   '/questions',
   wrapAsync(async (req, res) => {
     const filter = {};
-    if (req.query.reviewStatus && req.query.reviewStatus !== 'all') {
+    if (typeof req.query.reviewStatus === 'string' && req.query.reviewStatus !== 'all') {
       filter.reviewStatus = req.query.reviewStatus;
     }
-    if (req.query.source && req.query.source !== 'all') {
+    if (typeof req.query.source === 'string' && req.query.source !== 'all') {
       filter.source = req.query.source;
     }
-    if (req.query.category && req.query.category !== 'all') {
+    if (typeof req.query.category === 'string' && req.query.category !== 'all') {
       filter.category = req.query.category;
     }
-    if (req.query.difficulty && req.query.difficulty !== 'all') {
+    if (typeof req.query.difficulty === 'string' && req.query.difficulty !== 'all') {
       filter.difficulty = req.query.difficulty;
     }
 
@@ -193,13 +190,10 @@ router.get(
 router.post(
   '/questions/generate-batch',
   wrapAsync(async (req, res) => {
-    const parsed = batchGenSchema.safeParse(req.body || {});
-    if (!parsed.success) {
-      throw new AppError(parsed.error.errors.map((e) => e.message).join('. '), 400, 'VALIDATION_ERROR');
-    }
+    const data = parseSchema(batchGenSchema, req.body || {});
 
     const results = await generateQuestionBatch({
-      ...parsed.data,
+      ...data,
       createdBy: req.user.id,
     });
 
@@ -214,15 +208,10 @@ router.patch(
   '/questions/:id',
   wrapAsync(async (req, res) => {
     assertObjectId(req.params.id, 'question ID');
-    const parsed = updateQuestionSchema.safeParse(req.body || {});
-    if (!parsed.success) {
-      throw new AppError(parsed.error.errors.map((e) => e.message).join('. '), 400, 'VALIDATION_ERROR');
-    }
+    const d = parseSchema(updateQuestionSchema, req.body || {});
 
     const problem = await Problem.findById(req.params.id).select('+hiddenTests +referenceSolution.code');
     if (!problem) throw new AppError('Question not found', 404, 'PROBLEM_NOT_FOUND');
-
-    const d = parsed.data;
     if (d.title !== undefined) problem.title = d.title;
     if (d.statement !== undefined) problem.statement = d.statement;
     if (d.inputFormat !== undefined) problem.inputFormat = d.inputFormat;

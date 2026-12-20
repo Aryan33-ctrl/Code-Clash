@@ -9,6 +9,11 @@ import AppError from '../utils/AppError.js';
 export function errorHandler(err, req, res, _next) {
   let error = err;
 
+  // Malformed JSON body
+  if (err.type === 'entity.parse.failed' || (err instanceof SyntaxError && err.status === 400 && 'body' in err)) {
+    error = new AppError('Invalid JSON payload', 400, 'INVALID_JSON');
+  }
+
   // Mongoose bad ObjectId
   if (err.name === 'CastError') {
     error = new AppError('Resource not found', 404, 'NOT_FOUND');
@@ -36,8 +41,9 @@ export function errorHandler(err, req, res, _next) {
 
   // Zod validation errors (when thrown manually)
   if (err.name === 'ZodError') {
-    const messages = err.errors?.map((e) => `${e.path.join('.')}: ${e.message}`) || ['Validation failed'];
-    error = new AppError(messages.join('. '), 400, 'VALIDATION_ERROR');
+    const issues = err.issues || err.errors || [];
+    const messages = issues.map((e) => (e.path?.length ? `${e.path.join('.')}: ${e.message}` : e.message));
+    error = new AppError(messages.join('. ') || 'Validation failed', 400, 'VALIDATION_ERROR');
   }
 
   const statusCode = error.statusCode || 500;
@@ -87,4 +93,17 @@ export function wrapAsync(fn) {
   return (req, res, next) => {
     Promise.resolve(fn(req, res, next)).catch(next);
   };
+}
+
+/**
+ * Validate input with a Zod schema (compatible with Zod v4 `.issues`) or throw 400 VALIDATION_ERROR.
+ */
+export function parseSchema(schema, payload) {
+  const parsed = schema.safeParse(payload);
+  if (!parsed.success) {
+    const issues = parsed.error?.issues || parsed.error?.errors || [];
+    const message = issues.map((e) => e.message).join('. ') || 'Validation failed';
+    throw new AppError(message, 400, 'VALIDATION_ERROR');
+  }
+  return parsed.data;
 }

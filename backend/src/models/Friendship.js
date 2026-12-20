@@ -28,6 +28,7 @@ const friendshipSchema = new mongoose.Schema(
 );
 
 friendshipSchema.index({ userA: 1, userB: 1 }, { unique: true });
+friendshipSchema.index({ userB: 1 });
 
 const Friendship = mongoose.model('Friendship', friendshipSchema);
 
