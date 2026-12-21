@@ -12,6 +12,12 @@ AI-powered multiplayer coding game for DSA practice.
 - **Judging**: Judge0 (mock fallback when key unset)
 - **AI**: Gemini API (curated fallback)
 
+## Project layout
+
+- `frontend/` contains the React application.
+- `backend/` contains the Express API, real-time services, and tests.
+- `docs/` contains product and system design documentation.
+
 ## MVP status
 
 | Module | Status |
