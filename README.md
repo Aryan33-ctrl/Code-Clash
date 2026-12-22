@@ -42,6 +42,8 @@ cd backend && npm install && npm run dev
 cd frontend && npm install && npm run dev
 ```
 
+Run the backend and frontend commands in separate terminals.
+
 - App: http://localhost:5173
 - API: http://localhost:5000
 - Health: http://localhost:5000/api/health
