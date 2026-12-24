@@ -21,6 +21,7 @@ import { useAuthStore } from '../stores/authStore';
 import { useRoomStore } from '../stores/roomStore';
 import { useToastStore } from '../stores/toastStore';
 import { useAudioStore } from '../stores/audioStore';
+import EmptyState from '../components/EmptyState';
 import {
   getXpProgress,
   getLeague,
@@ -40,6 +41,8 @@ export default function DashboardPage() {
   const [history, setHistory] = useState([]);
   const [leaders, setLeaders] = useState([]);
   const [loadingData, setLoadingData] = useState(true);
+  const [historyError, setHistoryError] = useState('');
+  const [leadersError, setLeadersError] = useState('');
   const [quickBusy, setQuickBusy] = useState(false);
 
   useEffect(() => {
@@ -52,6 +55,11 @@ export default function DashboardPage() {
   useEffect(() => {
     let active = true;
     if (!userId) return undefined;
+    setLoadingData(true);
+    setHistory([]);
+    setLeaders([]);
+    setHistoryError('');
+    setLeadersError('');
 
     if (!isTestProfile) {
       fetchMe();
@@ -59,14 +67,27 @@ export default function DashboardPage() {
 
     Promise.all([
       isTestProfile
-        ? Promise.resolve({ data: { data: { history: [] } } })
-        : api.get('/matches/history').catch(() => ({ data: { data: { history: [] } } })),
-      api.get('/stats/leaderboard?limit=5').catch(() => ({ data: { data: { players: [] } } })),
+        ? Promise.resolve({ history: [] })
+        : api
+            .get('/matches/history')
+            .then(({ data }) => ({ history: data?.data?.history || [] }))
+            .catch((error) => ({ error: error.message || 'Could not load recent matches.' })),
+      api
+        .get('/stats/leaderboard?limit=5')
+        .then(({ data }) => {
+          const payload = data?.data || {};
+          return payload.available === false
+            ? { error: 'Leaderboard data is currently unavailable.' }
+            : { leaders: payload.players || [] };
+        })
+        .catch((error) => ({ error: error.message || 'Could not load the leaderboard.' })),
     ])
       .then(([histRes, lbRes]) => {
         if (!active) return;
-        setHistory(histRes?.data?.data?.history || []);
-        setLeaders(lbRes?.data?.data?.players || []);
+        if (histRes.error) setHistoryError(histRes.error);
+        else setHistory(histRes.history);
+        if (lbRes.error) setLeadersError(lbRes.error);
+        else setLeaders(lbRes.leaders);
       })
       .finally(() => {
         if (active) setLoadingData(false);
@@ -206,8 +227,18 @@ export default function DashboardPage() {
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <HudStat icon={Zap} label="Rating" value={user.rating ?? 1000} color="cyan" />
             <HudStat icon={Flame} label="Streak" value={`${user.currentStreak ?? 0}d`} color="amber" />
-            <HudStat icon={Trophy} label="Wins" value={stats.wins} color="emerald" />
-            <HudStat icon={Target} label="Win Rate" value={`${stats.winRate}%`} color="cyan" />
+            <HudStat
+              icon={Trophy}
+              label="Wins"
+              value={loadingData ? '…' : historyError ? '—' : stats.wins}
+              color="emerald"
+            />
+            <HudStat
+              icon={Target}
+              label="Win Rate"
+              value={loadingData ? '…' : historyError ? '—' : `${stats.winRate}%`}
+              color="cyan"
+            />
           </div>
         </div>
       </div>
@@ -365,9 +396,24 @@ export default function DashboardPage() {
                 <div className="skeleton h-14" />
               </div>
             ) : history.length === 0 ? (
-              <div className="mt-4 rounded-lg border border-surface-300/60 bg-surface/60 p-6 text-center text-sm text-ink-muted">
-                No completed matches yet. Create or join a room to log your first battle.
-              </div>
+              historyError ? (
+                <p role="alert" className="mt-4 text-sm text-danger-soft">
+                  {historyError}
+                </p>
+              ) : (
+                <EmptyState
+                  compact
+                  icon={Swords}
+                  title="Your first match is waiting"
+                  description="Complete a match to start building your arena record."
+                  action={
+                    <Link to="/rooms/create" className="btn-secondary inline-flex text-xs">
+                      Create a Room
+                    </Link>
+                  }
+                  className="mt-2 rounded-lg border border-surface-300/60 bg-surface/60"
+                />
+              )
             ) : (
               <ul className="mt-4 space-y-2.5">
                 {history.slice(0, 4).map((m) => (
@@ -415,7 +461,8 @@ export default function DashboardPage() {
               <div className="flex items-center gap-2">
                 <Award className="h-4 w-4 text-cyan" />
                 <h2 className="font-hud text-sm font-bold uppercase tracking-widest text-white">
-                  Achievements ({unlockedCount}/{achievements.length})
+                  Achievements (
+                  {loadingData ? '…' : historyError ? '—' : `${unlockedCount}/${achievements.length}`})
                 </h2>
               </div>
               <Link to="/profile" className="text-xs text-cyan hover:underline">
@@ -423,8 +470,19 @@ export default function DashboardPage() {
               </Link>
             </div>
 
-            <div className="mt-4 grid gap-3 sm:grid-cols-3">
-              {achievements.slice(0, 6).map((ach) => (
+            {loadingData ? (
+              <div className="mt-4 grid gap-3 sm:grid-cols-3">
+                <div className="skeleton h-24" />
+                <div className="skeleton h-24" />
+                <div className="skeleton h-24" />
+              </div>
+            ) : historyError ? (
+              <p role="alert" className="mt-4 text-sm text-danger-soft">
+                {historyError}
+              </p>
+            ) : (
+              <div className="mt-4 grid gap-3 sm:grid-cols-3">
+                {achievements.slice(0, 6).map((ach) => (
                 <div
                   key={ach.id}
                   className={`rounded-lg border p-3 transition ${
@@ -446,8 +504,9 @@ export default function DashboardPage() {
                   <p className="mt-1 text-[11px] text-ink-muted">{ach.description}</p>
                   <p className="mt-2 font-mono text-[10px] text-cyan">{ach.progress}</p>
                 </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
 
@@ -466,10 +525,21 @@ export default function DashboardPage() {
               </Link>
             </div>
 
-            {leaders.length === 0 ? (
-              <p className="mt-4 text-xs text-ink-dim">
-                Leaderboard unavailable while offline or empty.
-              </p>
+            {loadingData ? (
+              <div className="mt-4 space-y-2">
+                <div className="skeleton h-9" />
+                <div className="skeleton h-9" />
+              </div>
+            ) : leadersError ? (
+              <p role="alert" className="mt-4 text-xs text-danger-soft">{leadersError}</p>
+            ) : leaders.length === 0 ? (
+              <EmptyState
+                compact
+                icon={Trophy}
+                title="No rankings yet"
+                description="Complete a match to claim your place on the leaderboard."
+                className="mt-2 rounded-lg border border-surface-300/60 bg-surface/60"
+              />
             ) : (
               <ul className="mt-4 space-y-2">
                 {leaders.map((p) => (
@@ -500,9 +570,13 @@ export default function DashboardPage() {
               </h2>
             </div>
             {notifications.length === 0 ? (
-              <p className="mt-4 text-xs text-ink-dim">
-                Real-time lobby & match alerts will appear here during your session.
-              </p>
+              <EmptyState
+                compact
+                icon={Bell}
+                title="You're all caught up"
+                description="New lobby and match alerts will appear here."
+                className="mt-2 rounded-lg border border-surface-300/60 bg-surface/60"
+              />
             ) : (
               <ul className="mt-3 space-y-2">
                 {notifications.slice(0, 5).map((n) => (

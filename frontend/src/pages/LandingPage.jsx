@@ -20,6 +20,7 @@ import { useAudioStore } from '../stores/audioStore';
 import { LEAGUES } from '../lib/progression';
 import LeagueBadge from '../components/LeagueBadge';
 import PlayerAvatar from '../components/PlayerAvatar';
+import EmptyState from '../components/EmptyState';
 
 export default function LandingPage() {
   const user = useAuthStore((s) => s.user);
@@ -27,21 +28,28 @@ export default function LandingPage() {
 
   const [overview, setOverview] = useState(null);
   const [leaders, setLeaders] = useState([]);
+  const [leadersError, setLeadersError] = useState('');
   const [statsLoading, setStatsLoading] = useState(true);
 
   useEffect(() => {
     let active = true;
     Promise.all([
-      api.get('/stats/overview').catch(() => null),
-      api.get('/stats/leaderboard?limit=5').catch(() => null),
+      api.get('/stats/overview').catch((error) => ({ requestError: error })),
+      api.get('/stats/leaderboard?limit=5').catch((error) => ({ requestError: error })),
     ])
       .then(([ovRes, lbRes]) => {
         if (!active) return;
         if (ovRes?.data?.data?.available) {
           setOverview(ovRes.data.data);
         }
-        if (lbRes?.data?.data?.available) {
+        if (lbRes?.requestError) {
+          setLeadersError(lbRes.requestError.message || 'Could not load leaderboard data.');
+        } else if (lbRes?.data?.data?.available === false) {
+          setLeadersError('Live leaderboard data is currently unavailable.');
+        } else if (lbRes?.data?.data) {
           setLeaders(lbRes.data.data.players || []);
+        } else {
+          setLeadersError('Leaderboard data could not be read.');
         }
       })
       .finally(() => {
@@ -308,6 +316,10 @@ export default function LandingPage() {
                 <div className="skeleton h-12" />
                 <div className="skeleton h-12" />
               </div>
+            ) : leadersError ? (
+              <div role="alert" className="mt-5 rounded-lg border border-danger/40 bg-danger/5 p-4 text-sm text-danger-soft">
+                {leadersError}
+              </div>
             ) : leaders.length > 0 ? (
               <ul className="mt-5 space-y-2.5">
                 {leaders.map((p) => (
@@ -334,9 +346,20 @@ export default function LandingPage() {
                 ))}
               </ul>
             ) : (
-              <div className="mt-5 rounded-lg border border-surface-300/60 bg-surface/60 p-6 text-center text-sm text-ink-muted">
-                No ranked competitors recorded yet. Register and complete a match to claim #1.
-              </div>
+              <EmptyState
+                compact
+                className="mt-5 rounded-lg border border-surface-300/60 bg-surface/60"
+                icon={Trophy}
+                title="No rankings yet"
+                description="Create an account and complete a match to earn your place."
+                action={
+                  !user && (
+                    <Link to="/register" className="btn-primary inline-flex text-xs">
+                      Join CodeClash
+                    </Link>
+                  )
+                }
+              />
             )}
           </div>
 
