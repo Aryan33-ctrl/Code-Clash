@@ -11,6 +11,7 @@ export const useMatchStore = create((set, get) => ({
   lastSubmission: null,
   sampleRunResult: null,
   matchEvents: [],
+  submissionsError: null,
   loading: false,
   runningSample: false,
   submitting: false,
@@ -44,21 +45,25 @@ export const useMatchStore = create((set, get) => ({
   },
 
   async fetchProblems(matchId) {
+    set({ contest: null });
     const { data } = await api.get(`/matches/${matchId}/problems`);
     set({ contest: data.data.contest });
     return data.data.contest;
   },
 
   async fetchSubmissions(matchId) {
+    set({ submissions: [], lastSubmission: null, submissionsError: null });
     try {
       const { data } = await api.get(`/matches/${matchId}/submissions`);
       const list = data.data.submissions || [];
       set({
         submissions: list,
         lastSubmission: list[0] || get().lastSubmission,
+        submissionsError: null,
       });
       return list;
-    } catch {
+    } catch (err) {
+      set({ submissionsError: err.message || 'Could not load submission history.' });
       return [];
     }
   },
@@ -109,6 +114,7 @@ export const useMatchStore = create((set, get) => ({
       set((state) => ({
         lastSubmission: sub,
         submissions: [sub, ...state.submissions.filter((s) => s.id !== sub.id)],
+        submissionsError: null,
         submitting: false,
       }));
       if (sub.status === 'accepted') {
@@ -229,6 +235,7 @@ export const useMatchStore = create((set, get) => ({
       lastSubmission: null,
       sampleRunResult: null,
       matchEvents: [],
+      submissionsError: null,
       error: null,
     });
   },

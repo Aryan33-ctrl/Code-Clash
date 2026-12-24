@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { useAudioStore } from '../stores/audioStore';
 import { useToastStore } from '../stores/toastStore';
+import EmptyState from './EmptyState';
 
 export const LANG_OPTIONS = [
   { id: 'python', label: 'Python 3', monaco: 'python' },
@@ -114,6 +115,8 @@ export default function CodingWorkspace({
   problemOrder = null,
   problemPoints = null,
   submissions = [],
+  submissionsLoading = false,
+  submissionsError = null,
   lastSubmission = null,
   sampleRunResult = null,
   runningSample = false,
@@ -366,9 +369,13 @@ export default function CodingWorkspace({
                 Examples ({samples.length})
               </h3>
               {samples.length === 0 ? (
-                <div className="rounded-lg border border-danger/40 bg-danger/10 p-3 text-xs text-danger-soft">
-                  No sample test cases available for this problem.
-                </div>
+                <EmptyState
+                  compact
+                  icon={Terminal}
+                  title="No examples available"
+                  description="This problem has no visible sample inputs."
+                  className="rounded-lg border border-surface-300/60 bg-surface/60"
+                />
               ) : (
                 samples.map((t, i) => (
                   <div
@@ -666,8 +673,16 @@ export default function CodingWorkspace({
                         </span>
                       </div>
 
-                      <div className="grid gap-2 sm:grid-cols-2">
-                        {(activeResult.testResults || []).map((tr) => (
+                      {(activeResult.testResults || []).length === 0 ? (
+                        <EmptyState
+                          compact
+                          icon={Terminal}
+                          title="No test details returned"
+                          description="The run completed without individual case results."
+                        />
+                      ) : (
+                        <div className="grid gap-2 sm:grid-cols-2">
+                          {(activeResult.testResults || []).map((tr) => (
                           <div
                             key={tr.index}
                             className={`rounded-lg border p-2.5 ${
@@ -716,8 +731,9 @@ export default function CodingWorkspace({
                               </pre>
                             )}
                           </div>
-                        ))}
-                      </div>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   ) : (
                     <p className="py-3 text-ink-dim">
@@ -729,8 +745,17 @@ export default function CodingWorkspace({
 
               {drawerTab === 'submissions' && (
                 <div>
-                  {submissions.length === 0 ? (
-                    <p className="py-3 text-ink-dim">No submissions yet for this session.</p>
+                  {submissionsError ? (
+                    <p role="alert" className="py-3 text-danger-soft">{submissionsError}</p>
+                  ) : submissionsLoading ? (
+                    <div className="skeleton h-10" />
+                  ) : submissions.length === 0 ? (
+                    <EmptyState
+                      compact
+                      icon={Terminal}
+                      title="No submissions yet"
+                      description="Submit your solution to start a coding history."
+                    />
                   ) : (
                     <ul className="space-y-1.5">
                       {submissions.map((s) => (

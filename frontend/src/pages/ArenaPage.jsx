@@ -10,6 +10,7 @@ import {
   Clock,
   Terminal,
   Trophy,
+  History,
   Activity,
   Copy,
   Check,
@@ -29,6 +30,7 @@ import { useToastStore } from '../stores/toastStore';
 import api from '../lib/api';
 import AudioControls from '../components/AudioControls';
 import FriendRequestButton from '../components/FriendRequestButton';
+import EmptyState from '../components/EmptyState';
 import {
   getProblemStarterCode,
   difficultyBadgeClass,
@@ -93,6 +95,7 @@ export default function ArenaPage() {
     match,
     contest,
     submissions,
+    submissionsError,
     lastSubmission,
     sampleRunResult,
     matchEvents,
@@ -115,6 +118,8 @@ export default function ArenaPage() {
   const [fontSize, setFontSize] = useState(14);
   const [remaining, setRemaining] = useState(0);
   const [submissionsReady, setSubmissionsReady] = useState(false);
+  const [problemsReady, setProblemsReady] = useState(false);
+  const [problemsError, setProblemsError] = useState('');
   const [completing, setCompleting] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [mobilePane, setMobilePane] = useState('editor'); // 'problem' | 'editor' | 'standings'
@@ -150,8 +155,20 @@ export default function ArenaPage() {
 
   // Initial fetch of match, problems, and submission history
   useEffect(() => {
+    let active = true;
+    setProblemsReady(false);
+    setProblemsError('');
     fetchMatch(matchId).catch(() => navigate('/dashboard'));
-    fetchProblems(matchId).catch(() => {});
+    fetchProblems(matchId)
+      .catch((fetchError) => {
+        if (active) setProblemsError(fetchError.message || 'Could not load match problems.');
+      })
+      .finally(() => {
+        if (active) setProblemsReady(true);
+      });
+    return () => {
+      active = false;
+    };
   }, [matchId, fetchMatch, fetchProblems, navigate]);
 
   useEffect(() => {
@@ -488,6 +505,49 @@ export default function ArenaPage() {
     );
   }
 
+  if (!problemsReady) {
+    return (
+      <div className="flex h-screen items-center justify-center bg-surface">
+        <div className="hud-panel-cyan p-8 text-center">
+          <Cpu className="mx-auto h-8 w-8 animate-spin text-cyan" />
+          <p className="mt-3 font-hud text-sm uppercase tracking-widest text-cyan">
+            Loading Match Problems…
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  if (problemsError) {
+    return (
+      <section className="mx-auto flex min-h-screen max-w-xl flex-col items-center justify-center px-4 text-center">
+        <div role="alert" className="rounded-xl border border-danger/40 bg-danger/10 p-5 text-sm text-danger-soft">
+          {problemsError}
+        </div>
+        <Link to="/dashboard" className="btn-secondary mt-5">
+          Return to Dashboard
+        </Link>
+      </section>
+    );
+  }
+
+  if (!active) {
+    return (
+      <section className="mx-auto flex min-h-screen max-w-xl items-center justify-center px-4">
+        <EmptyState
+          icon={Code2}
+          title="No problems available"
+          description="This match has no problem data to display. Return to the dashboard to choose another room."
+          action={
+            <Link to="/dashboard" className="btn-secondary inline-flex">
+              Return to Dashboard
+            </Link>
+          }
+        />
+      </section>
+    );
+  }
+
   const leaderboard = match.participants || [];
   const me = participant;
   const opponent = leaderboard.find((p) => p.userId !== user?.id);
@@ -761,7 +821,14 @@ export default function ArenaPage() {
                 <h3 className="font-hud text-xs font-bold uppercase tracking-widest text-white">
                   Sample Cases
                 </h3>
-                {(active.sampleTests || []).map((t, i) => (
+                {(active.sampleTests || []).length === 0 ? (
+                  <EmptyState
+                    compact
+                    icon={Terminal}
+                    title="No examples available"
+                    description="This problem has no visible sample inputs."
+                  />
+                ) : (active.sampleTests || []).map((t, i) => (
                   <div
                     key={i}
                     className="rounded-xl border border-surface-300/70 bg-surface p-3.5 text-xs"
@@ -1078,7 +1145,14 @@ export default function ArenaPage() {
                         </span>
                       </div>
                       <div className="grid gap-2 sm:grid-cols-2">
-                        {(sampleRunResult.testResults || []).map((tr) => (
+                        {(sampleRunResult.testResults || []).length === 0 ? (
+                          <EmptyState
+                            compact
+                            icon={Terminal}
+                            title="No test details returned"
+                            description="The run completed without individual case results."
+                          />
+                        ) : (sampleRunResult.testResults || []).map((tr) => (
                           <div
                             key={tr.index}
                             className={`rounded-lg border p-2 ${
@@ -1148,8 +1222,16 @@ export default function ArenaPage() {
                         </div>
                       </div>
 
-                      <div className="flex flex-wrap gap-1.5">
-                        {(lastSubmission.testResults || []).map((t) => (
+                      {(lastSubmission.testResults || []).length === 0 ? (
+                        <EmptyState
+                          compact
+                          icon={Terminal}
+                          title="No test details available"
+                          description="Individual case results were not returned for this submission."
+                        />
+                      ) : (
+                        <div className="flex flex-wrap gap-1.5">
+                          {(lastSubmission.testResults || []).map((t) => (
                           <span
                             key={t.index}
                             title={`${t.isHidden ? 'Hidden' : 'Sample'} #${t.index + 1}: ${t.status}`}
@@ -1161,8 +1243,9 @@ export default function ArenaPage() {
                           >
                             {t.isHidden ? `H${t.index + 1}` : `S${t.index + 1}`}: {t.status}
                           </span>
-                        ))}
-                      </div>
+                          ))}
+                        </div>
+                      )}
                       {(lastSubmission.testResults || []).some((t) => t.diagnostic) && (
                         <div className="space-y-2 border-t border-surface-300/60 pt-2">
                           <h3 className="text-xs font-semibold uppercase tracking-wide text-ink-muted">
@@ -1188,18 +1271,34 @@ export default function ArenaPage() {
                         </div>
                       )}
                     </div>
+                  ) : submissionsError ? (
+                    <p role="alert" className="text-danger-soft">{submissionsError}</p>
+                  ) : !submissionsReady ? (
+                    <div className="skeleton h-10" />
                   ) : (
-                    <p className="text-ink-dim">
-                      No submissions yet. Submit your solution when ready to score points.
-                    </p>
+                    <EmptyState
+                      compact
+                      icon={Code2}
+                      title="No submissions yet"
+                      description="Submit your solution when ready to score points."
+                    />
                   )}
                 </div>
               )}
 
               {drawerTab === 'history' && (
                 <div>
-                  {submissions.length === 0 ? (
-                    <p className="text-ink-dim">No submissions recorded in this match yet.</p>
+                  {submissionsError ? (
+                    <p role="alert" className="text-danger-soft">{submissionsError}</p>
+                  ) : !submissionsReady ? (
+                    <div className="skeleton h-10" />
+                  ) : submissions.length === 0 ? (
+                    <EmptyState
+                      compact
+                      icon={History}
+                      title="No match history yet"
+                      description="Submissions from this match will be listed here."
+                    />
                   ) : (
                     <ul className="space-y-1.5">
                       {submissions.map((s) => (
@@ -1263,8 +1362,17 @@ export default function ArenaPage() {
             </p>
           )}
 
-          <ol className="mt-3 space-y-2.5">
-            {leaderboard.map((p, i) => {
+          {leaderboard.length === 0 ? (
+            <EmptyState
+              compact
+              icon={Trophy}
+              title="No standings yet"
+              description="Player rankings will appear as the match updates."
+              className="mt-3 rounded-lg border border-surface-300/60 bg-surface/50"
+            />
+          ) : (
+            <ol className="mt-3 space-y-2.5">
+              {leaderboard.map((p, i) => {
               const isMe = p.userId === user?.id;
               const progressPct = Math.round(((p.problemsSolved || 0) / totalProblems) * 100);
               return (
@@ -1344,8 +1452,9 @@ export default function ArenaPage() {
                   )}
                 </li>
               );
-            })}
-          </ol>
+              })}
+            </ol>
+          )}
 
           {/* Match Event Feed */}
           <div className="mt-6 flex-1 border-t border-surface-300/60 pt-4">
@@ -1356,10 +1465,13 @@ export default function ArenaPage() {
               </h3>
             </div>
             {matchEvents.length === 0 ? (
-              <div className="mt-3 flex items-center gap-2 text-xs text-ink-dim">
-                <Terminal className="h-3.5 w-3.5" />
-                <span>Awaiting submission telemetry…</span>
-              </div>
+              <EmptyState
+                compact
+                icon={Terminal}
+                title="Awaiting telemetry"
+                description="Submission updates will appear here."
+                className="mt-2"
+              />
             ) : (
               <ul className="mt-3 space-y-2 text-xs">
                 {matchEvents.map((ev) => (
