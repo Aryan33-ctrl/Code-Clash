@@ -19,6 +19,7 @@ import { useAudioStore } from '../stores/audioStore';
 import AudioControls from './AudioControls';
 import LeagueBadge from './LeagueBadge';
 import PlayerAvatar from './PlayerAvatar';
+import EmptyState from './EmptyState';
 
 export default function Navbar() {
   const { user, logout } = useAuthStore();
@@ -174,9 +175,12 @@ export default function Navbar() {
                       )}
                     </div>
                     {notifications.length === 0 ? (
-                      <p className="py-6 text-center text-xs text-ink-dim">
-                        No active alerts this session.
-                      </p>
+                      <EmptyState
+                        compact
+                        icon={Bell}
+                        title="You're all caught up"
+                        description="New alerts will appear here."
+                      />
                     ) : (
                       <ul className="mt-2 max-h-64 space-y-2 overflow-y-auto">
                         {notifications.map((n) => (
