@@ -20,6 +20,7 @@ import { useMatchStore } from '../stores/matchStore';
 import { useToastStore } from '../stores/toastStore';
 import { useAudioStore } from '../stores/audioStore';
 import PlayerAvatar from '../components/PlayerAvatar';
+import EmptyState from '../components/EmptyState';
 
 export default function LobbyPage() {
   const { roomId } = useParams();
@@ -341,7 +342,12 @@ export default function LobbyPage() {
               Lobby Activity Feed
             </h2>
             {lobbyFeed.length === 0 ? (
-              <p className="mt-3 text-xs text-ink-dim">Listening for live room events…</p>
+              <EmptyState
+                compact
+                icon={Radio}
+                title="No room activity yet"
+                description="Player joins and ready updates will appear here."
+              />
             ) : (
               <ul className="mt-3 max-h-40 space-y-1.5 overflow-y-auto text-xs">
                 {lobbyFeed.map((item) => (
@@ -451,19 +457,30 @@ export default function LobbyPage() {
                     </div>
 
                     <ul className="mt-3 space-y-2 text-xs">
-                      {(contest.problems || []).map((cp) => (
-                        <li
-                          key={cp.order}
-                          className="flex items-center justify-between rounded-lg border border-surface-300/50 bg-surface-50 px-3 py-2"
-                        >
-                          <span className="font-medium text-white">
-                            P{cp.order}. {cp.problem?.title || 'Problem'}
-                          </span>
-                          <span className="font-mono text-accent">
-                            {cp.problem?.difficulty} · {cp.points} pts
-                          </span>
+                      {(contest.problems || []).length === 0 ? (
+                        <li className="list-none">
+                          <EmptyState
+                            compact
+                            icon={Cpu}
+                            title="No problems added"
+                            description="Regenerate the contest to populate its problem list."
+                          />
                         </li>
-                      ))}
+                      ) : (
+                        (contest.problems || []).map((cp) => (
+                          <li
+                            key={cp.order}
+                            className="flex items-center justify-between rounded-lg border border-surface-300/50 bg-surface-50 px-3 py-2"
+                          >
+                            <span className="font-medium text-white">
+                              P{cp.order}. {cp.problem?.title || 'Problem'}
+                            </span>
+                            <span className="font-mono text-accent">
+                              {cp.problem?.difficulty} · {cp.points} pts
+                            </span>
+                          </li>
+                        ))
+                      )}
                     </ul>
 
                     {!contest.hostApproved && (

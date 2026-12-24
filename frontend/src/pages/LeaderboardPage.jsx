@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   Clock,
   Trophy,
@@ -14,6 +15,7 @@ import { useAuthStore } from '../stores/authStore';
 import LeagueBadge from '../components/LeagueBadge';
 import PlayerAvatar from '../components/PlayerAvatar';
 import FriendRequestButton from '../components/FriendRequestButton';
+import EmptyState from '../components/EmptyState';
 
 export default function LeaderboardPage() {
   const user = useAuthStore((s) => s.user);
@@ -366,10 +368,15 @@ export default function LeaderboardPage() {
                     <UserCheck className="h-4 w-4" /> Incoming requests (
                     {incomingRequests.length})
                   </h3>
-                  {incomingRequests.length === 0 ? (
-                    <p className="mt-3 text-xs text-ink-muted">
-                      No incoming requests.
-                    </p>
+                  {friendLoading ? (
+                    <div className="skeleton mt-3 h-8" />
+                  ) : friendError ? null : incomingRequests.length === 0 ? (
+                    <EmptyState
+                      compact
+                      icon={UserCheck}
+                      title="No incoming requests"
+                      description="New friend requests will appear here."
+                    />
                   ) : (
                     <ul className="mt-3 space-y-2">
                       {incomingRequests.map((request) => (
@@ -432,10 +439,15 @@ export default function LeaderboardPage() {
                     <Clock className="h-4 w-4" /> Sent requests (
                     {outgoingRequests.length})
                   </h3>
-                  {outgoingRequests.length === 0 ? (
-                    <p className="mt-3 text-xs text-ink-muted">
-                      No pending sent requests.
-                    </p>
+                  {friendLoading ? (
+                    <div className="skeleton mt-3 h-8" />
+                  ) : friendError ? null : outgoingRequests.length === 0 ? (
+                    <EmptyState
+                      compact
+                      icon={Clock}
+                      title="No pending requests"
+                      description="Friend requests you send will be listed here."
+                    />
                   ) : (
                     <ul className="mt-3 space-y-2">
                       {outgoingRequests.map((request) => (
@@ -475,10 +487,15 @@ export default function LeaderboardPage() {
                 <h3 className="font-hud text-xs font-bold uppercase tracking-wider text-cyan">
                   Your friends ({friends.length})
                 </h3>
-                {friends.length === 0 ? (
-                  <p className="mt-3 text-xs text-ink-muted">
-                    No friends yet. Send a request using their username.
-                  </p>
+                {friendLoading ? (
+                  <div className="skeleton mt-3 h-8" />
+                ) : friendError ? null : friends.length === 0 ? (
+                  <EmptyState
+                    compact
+                    icon={Users}
+                    title="Your squad starts here"
+                    description="Send a request above to add friends to your leaderboard."
+                  />
                 ) : (
                   <ul className="mt-3 grid gap-2 sm:grid-cols-2">
                     {friends.map((friend) => (
@@ -533,9 +550,20 @@ export default function LeaderboardPage() {
           </p>
         </div>
       ) : tab === 'global' && players.length === 0 ? (
-        <div className="hud-panel mt-6 p-8 text-center text-sm text-ink-muted">
-          No ranked players recorded yet.
-        </div>
+        <EmptyState
+          className="mt-6"
+          icon={Trophy}
+          title="No rankings yet"
+          description="Complete a match to be among the first players on the global leaderboard."
+          action={
+            <Link
+              to={user && !user.isTestProfile ? '/rooms/create' : '/register'}
+              className="btn-primary inline-flex"
+            >
+              {user && !user.isTestProfile ? 'Create a Room' : 'Join CodeClash'}
+            </Link>
+          }
+        />
       ) : tab === 'global' ? (
         renderLeaderboard(players)
       ) : friendLoading ? (
@@ -554,9 +582,28 @@ export default function LeaderboardPage() {
       ) : friendPlayers.length ? (
         renderLeaderboard(friendPlayers)
       ) : (
-        <div className="hud-panel mt-6 p-8 text-center text-sm text-ink-muted">
-          Add friends to see how you rank against them.
-        </div>
+        <EmptyState
+          className="mt-6"
+          icon={Users}
+          title={friends.length ? 'No friend rankings yet' : 'Build your squad'}
+          description={
+            friends.length
+              ? 'Your friends have not appeared in the rankings yet.'
+              : 'Send a friend request above to compare your standings.'
+          }
+          action={
+            friends.length ? null : (
+              <button
+                type="button"
+                onClick={() => document.getElementById('friend-username')?.focus()}
+                className="btn-secondary inline-flex items-center gap-2"
+              >
+                <UserPlus className="h-4 w-4" />
+                Add a Friend
+              </button>
+            )
+          }
+        />
       )}
     </section>
   );
