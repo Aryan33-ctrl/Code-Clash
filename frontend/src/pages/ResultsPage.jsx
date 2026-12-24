@@ -19,6 +19,7 @@ import { useAudioStore } from '../stores/audioStore';
 import { useToastStore } from '../stores/toastStore';
 import { computeAchievements, getXpProgress } from '../lib/progression';
 import PlayerAvatar from '../components/PlayerAvatar';
+import EmptyState from '../components/EmptyState';
 
 export default function ResultsPage() {
   const { matchId } = useParams();
@@ -198,7 +199,18 @@ export default function ResultsPage() {
               </tr>
             </thead>
             <tbody>
-              {participants.map((p) => {
+              {participants.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="p-3">
+                    <EmptyState
+                      compact
+                      icon={Trophy}
+                      title="No standings available"
+                      description="Final player results could not be found for this match."
+                    />
+                  </td>
+                </tr>
+              ) : participants.map((p) => {
                 const isMe = p.userId === user?.id;
                 return (
                   <tr
@@ -235,27 +247,35 @@ export default function ResultsPage() {
       </div>
 
       {/* UNLOCKED MILESTONES */}
-      {achievements.length > 0 && (
-        <div className="hud-panel mt-6 p-5">
+      <div className="hud-panel mt-6 p-5">
           <div className="flex items-center gap-2">
             <Award className="h-4 w-4 text-accent" />
             <h2 className="font-hud text-sm font-bold uppercase tracking-widest text-white">
               Unlocked Achievements
             </h2>
           </div>
-          <div className="mt-3 flex flex-wrap gap-2">
-            {achievements.map((a) => (
-              <span
-                key={a.id}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-accent/40 bg-accent/10 px-3 py-1.5 text-xs font-semibold text-accent-soft"
-              >
-                <CheckCircle2 className="h-3.5 w-3.5" />
-                {a.title}
-              </span>
-            ))}
-          </div>
-        </div>
-      )}
+          {achievements.length === 0 ? (
+            <EmptyState
+              compact
+              icon={Award}
+              title="No achievements unlocked"
+              description="Keep competing to earn your first milestone."
+              className="mt-2 rounded-lg border border-surface-300/60 bg-surface/60"
+            />
+          ) : (
+            <div className="mt-3 flex flex-wrap gap-2">
+              {achievements.map((a) => (
+                <span
+                  key={a.id}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-accent/40 bg-accent/10 px-3 py-1.5 text-xs font-semibold text-accent-soft"
+                >
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  {a.title}
+                </span>
+              ))}
+            </div>
+          )}
+      </div>
 
       {/* ACTIONS */}
       <div className="mt-8 flex flex-wrap gap-3">

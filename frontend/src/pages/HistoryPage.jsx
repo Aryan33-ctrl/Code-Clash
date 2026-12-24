@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { History, Swords, Trophy } from 'lucide-react';
+import { History, Swords, Trophy, RotateCcw } from 'lucide-react';
 import api from '../lib/api';
 import { useAuthStore } from '../stores/authStore';
+import EmptyState from '../components/EmptyState';
 
 export default function HistoryPage() {
   const user = useAuthStore((s) => s.user);
@@ -78,62 +79,79 @@ export default function HistoryPage() {
       )}
 
       {!loading && !error && filtered.length === 0 && (
-        <div className="hud-panel mt-8 p-10 text-center">
-          <Swords className="mx-auto h-10 w-10 text-ink-dim" />
-          <p className="mt-3 text-sm text-ink-muted">
-            {history.length === 0
-              ? 'No completed matches logged yet.'
-              : 'No matches match this filter.'}
-          </p>
-          <Link to="/rooms/create" className="btn-primary mt-5 inline-flex">
-            Deploy a Room
-          </Link>
-        </div>
+        <EmptyState
+          className="mt-8"
+          icon={Swords}
+          title={history.length === 0 ? 'Your arena record starts here' : 'No matches found'}
+          description={
+            history.length === 0
+              ? 'Complete your first match to see your results and progress here.'
+              : 'No completed matches match this filter. Try another view.'
+          }
+          action={
+            history.length === 0 ? (
+              <Link to="/rooms/create" className="btn-primary inline-flex">
+                Deploy a Room
+              </Link>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setFilter('all')}
+                className="btn-secondary inline-flex items-center gap-2"
+              >
+                <RotateCcw className="h-4 w-4" />
+                Clear Filter
+              </button>
+            )
+          }
+        />
       )}
 
-      <ul className="mt-6 space-y-3">
-        {filtered.map((h) => (
-          <li key={h.matchId}>
-            <Link
-              to={`/match/${h.matchId}/results`}
-              className="hud-panel flex items-center justify-between p-4 transition hover:border-cyan/50"
-            >
-              <div className="flex items-center gap-4">
-                <div
-                  className={`flex h-11 w-11 items-center justify-center rounded-xl border font-display text-sm font-bold ${
-                    h.rank === 1
-                      ? 'border-accent/50 bg-accent/15 text-accent'
-                      : 'border-surface-300 bg-surface-100 text-ink-muted'
-                  }`}
-                >
-                  {h.rank === 1 ? <Trophy className="h-5 w-5" /> : `#${h.rank ?? '—'}`}
+      {!loading && !error && filtered.length > 0 && (
+        <ul className="mt-6 space-y-3">
+          {filtered.map((h) => (
+            <li key={h.matchId}>
+              <Link
+                to={`/match/${h.matchId}/results`}
+                className="hud-panel flex items-center justify-between p-4 transition hover:border-cyan/50"
+              >
+                <div className="flex items-center gap-4">
+                  <div
+                    className={`flex h-11 w-11 items-center justify-center rounded-xl border font-display text-sm font-bold ${
+                      h.rank === 1
+                        ? 'border-accent/50 bg-accent/15 text-accent'
+                        : 'border-surface-300 bg-surface-100 text-ink-muted'
+                    }`}
+                  >
+                    {h.rank === 1 ? <Trophy className="h-5 w-5" /> : `#${h.rank ?? '—'}`}
+                  </div>
+                  <div>
+                    <p className="font-semibold text-white">
+                      {h.mode === 'duel' ? '1v1 Cyber Duel' : 'Free-For-All'} · Rank #{h.rank ?? '—'}
+                    </p>
+                    <p className="mt-0.5 flex items-center gap-2 text-xs text-ink-dim">
+                      <History className="h-3 w-3" />
+                      {h.finishedAt ? new Date(h.finishedAt).toLocaleString() : 'Completed'} ·{' '}
+                      {h.participantCount} players · {h.problemsSolved} solved
+                    </p>
+                  </div>
                 </div>
-                <div>
-                  <p className="font-semibold text-white">
-                    {h.mode === 'duel' ? '1v1 Cyber Duel' : 'Free-For-All'} · Rank #{h.rank ?? '—'}
-                  </p>
-                  <p className="mt-0.5 flex items-center gap-2 text-xs text-ink-dim">
-                    <History className="h-3 w-3" />
-                    {h.finishedAt ? new Date(h.finishedAt).toLocaleString() : 'Completed'} ·{' '}
-                    {h.participantCount} players · {h.problemsSolved} solved
-                  </p>
-                </div>
-              </div>
 
-              <div className="text-right font-mono text-xs">
-                <p className="text-base font-bold text-cyan">{h.score} pts</p>
-                <p className="mt-0.5 text-ink-muted">
-                  <span className="text-accent">+{h.xpEarned} XP</span> ·{' '}
-                  <span className={h.ratingDelta >= 0 ? 'text-emerald-soft' : 'text-danger-soft'}>
-                    {h.ratingDelta >= 0 ? '+' : ''}
-                    {h.ratingDelta} Elo
-                  </span>
-                </p>
-              </div>
-            </Link>
-          </li>
-        ))}
-      </ul>
+                <div className="text-right font-mono text-xs">
+                  <p className="text-base font-bold text-cyan">{h.score} pts</p>
+                  <p className="mt-0.5 text-ink-muted">
+                    <span className="text-accent">+{h.xpEarned} XP</span> ·{' '}
+                    <span className={h.ratingDelta >= 0 ? 'text-emerald-soft' : 'text-danger-soft'}>
+                      {h.ratingDelta >= 0 ? '+' : ''}
+                      {h.ratingDelta} Elo
+                    </span>
+                  </p>
+                </div>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
     </section>
   );
 }

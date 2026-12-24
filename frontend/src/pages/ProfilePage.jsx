@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Flame, Trophy, Target, Award, Shield, Lock, History, LayoutDashboard } from 'lucide-react';
+import { Flame, Trophy, Target, Award, Shield, Lock, History, LayoutDashboard, Swords } from 'lucide-react';
 import api from '../lib/api';
 import { useAuthStore } from '../stores/authStore';
 import {
@@ -11,11 +11,13 @@ import {
 } from '../lib/progression';
 import PlayerAvatar from '../components/PlayerAvatar';
 import LeagueBadge from '../components/LeagueBadge';
+import EmptyState from '../components/EmptyState';
 
 export default function ProfilePage() {
   const { user, fetchMe } = useAuthStore();
   const [history, setHistory] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [historyError, setHistoryError] = useState('');
 
   const userId = user?.id;
   const isTestProfile = user?.isTestProfile;
@@ -23,18 +25,24 @@ export default function ProfilePage() {
   useEffect(() => {
     let active = true;
     if (!userId) return undefined;
+    setLoading(true);
+    setHistory([]);
+    setHistoryError('');
 
     if (!isTestProfile) {
       fetchMe();
     }
 
     const histReq = isTestProfile
-      ? Promise.resolve({ data: { data: { history: [] } } })
-      : api.get('/matches/history').catch(() => ({ data: { data: { history: [] } } }));
+      ? Promise.resolve([])
+      : api.get('/matches/history').then(({ data }) => data?.data?.history || []);
 
     histReq
-      .then(({ data }) => {
-        if (active) setHistory(data?.data?.history || []);
+      .then((matches) => {
+        if (active) setHistory(matches);
+      })
+      .catch((error) => {
+        if (active) setHistoryError(error.message || 'Could not load your match history.');
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -108,15 +116,15 @@ export default function ProfilePage() {
         <ProfileStat
           icon={Trophy}
           label="Matches / Wins"
-          value={loading ? '…' : `${stats.totalMatches} / ${stats.wins}`}
-          sub={`Win Rate: ${stats.winRate}%`}
+          value={loading ? '…' : historyError ? '—' : `${stats.totalMatches} / ${stats.wins}`}
+          sub={historyError ? 'Match data unavailable' : `Win Rate: ${stats.winRate}%`}
           color="cyan"
         />
         <ProfileStat
           icon={Target}
           label="Problems Solved"
-          value={loading ? '…' : stats.totalSolved}
-          sub={`Total Score: ${stats.totalScore} pts`}
+          value={loading ? '…' : historyError ? '—' : stats.totalSolved}
+          sub={historyError ? 'Match data unavailable' : `Total Score: ${stats.totalScore} pts`}
           color="emerald"
         />
         <ProfileStat
@@ -135,6 +143,62 @@ export default function ProfilePage() {
         />
       </div>
 
+      <div className="hud-panel mt-6 p-5 sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <History className="h-4 w-4 text-accent" />
+            <h2 className="font-hud text-sm font-bold uppercase tracking-widest text-white">
+              Recent Match Activity
+            </h2>
+          </div>
+          <Link to="/history" className="text-xs text-cyan hover:underline">
+            Full History
+          </Link>
+        </div>
+
+        {loading ? (
+          <div className="mt-4 space-y-2">
+            <div className="skeleton h-14" />
+            <div className="skeleton h-14" />
+          </div>
+        ) : historyError ? (
+          <p role="alert" className="mt-4 text-sm text-danger-soft">
+            {historyError}
+          </p>
+        ) : history.length === 0 ? (
+          <EmptyState
+            compact
+            className="mt-3 rounded-lg border border-surface-300/60 bg-surface/60"
+            icon={Swords}
+            title="Your coding journey starts here"
+            description="Play your first match to see your results and progress."
+            action={
+              <Link to="/rooms/create" className="btn-secondary inline-flex text-xs">
+                Create a Room
+              </Link>
+            }
+          />
+        ) : (
+          <ul className="mt-4 space-y-2">
+            {history.slice(0, 3).map((match) => (
+              <li key={match.matchId}>
+                <Link
+                  to={`/match/${match.matchId}/results`}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-surface-300/60 bg-surface/70 px-3 py-2.5 transition hover:border-cyan/40"
+                >
+                  <span className="text-sm font-semibold text-white">
+                    {match.mode === 'duel' ? '1v1 Cyber Duel' : 'Free-For-All'} · Rank #{match.rank ?? '—'}
+                  </span>
+                  <span className="font-mono text-xs text-cyan">
+                    {match.score} pts · {match.finishedAt ? new Date(match.finishedAt).toLocaleDateString() : 'Completed'}
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
       {/* ACHIEVEMENT COLLECTION */}
       <div className="hud-panel mt-6 p-6">
         <div className="flex items-center justify-between">
@@ -145,38 +209,54 @@ export default function ProfilePage() {
             </h2>
           </div>
           <span className="font-mono text-xs text-cyan">
-            {achievements.filter((a) => a.unlocked).length} / {achievements.length} Unlocked
+            {loading
+              ? 'Loading…'
+              : historyError
+              ? 'Unavailable'
+              : `${achievements.filter((a) => a.unlocked).length} / ${achievements.length} Unlocked`}
           </span>
         </div>
 
-        <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {achievements.map((a) => (
-            <div
-              key={a.id}
-              className={`rounded-xl border p-4 transition ${
-                a.unlocked
-                  ? 'border-accent/50 bg-accent/10 shadow-amber-glow'
-                  : 'border-surface-300/60 bg-surface/60 opacity-65'
-              }`}
-            >
-              <div className="flex items-center justify-between">
-                <span className="font-hud text-sm font-bold uppercase text-white">{a.title}</span>
-                {a.unlocked ? (
-                  <Shield className="h-4 w-4 text-accent" />
-                ) : (
-                  <Lock className="h-4 w-4 text-ink-dim" />
-                )}
+        {loading ? (
+          <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="skeleton h-28" />
+            <div className="skeleton h-28" />
+            <div className="skeleton h-28" />
+          </div>
+        ) : historyError ? (
+          <p role="alert" className="mt-4 text-sm text-danger-soft">
+            {historyError}
+          </p>
+        ) : (
+          <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {achievements.map((a) => (
+              <div
+                key={a.id}
+                className={`rounded-xl border p-4 transition ${
+                  a.unlocked
+                    ? 'border-accent/50 bg-accent/10 shadow-amber-glow'
+                    : 'border-surface-300/60 bg-surface/60 opacity-65'
+                }`}
+              >
+                <div className="flex items-center justify-between">
+                  <span className="font-hud text-sm font-bold uppercase text-white">{a.title}</span>
+                  {a.unlocked ? (
+                    <Shield className="h-4 w-4 text-accent" />
+                  ) : (
+                    <Lock className="h-4 w-4 text-ink-dim" />
+                  )}
+                </div>
+                <p className="mt-1.5 text-xs text-ink-muted">{a.description}</p>
+                <div className="mt-3 flex items-center justify-between font-mono text-[11px]">
+                  <span className={a.unlocked ? 'text-emerald-soft' : 'text-ink-dim'}>
+                    {a.unlocked ? 'UNLOCKED' : 'LOCKED'}
+                  </span>
+                  <span className="text-cyan">{a.progress}</span>
+                </div>
               </div>
-              <p className="mt-1.5 text-xs text-ink-muted">{a.description}</p>
-              <div className="mt-3 flex items-center justify-between font-mono text-[11px]">
-                <span className={a.unlocked ? 'text-emerald-soft' : 'text-ink-dim'}>
-                  {a.unlocked ? 'UNLOCKED' : 'LOCKED'}
-                </span>
-                <span className="text-cyan">{a.progress}</span>
-              </div>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        )}
       </div>
     </section>
   );
