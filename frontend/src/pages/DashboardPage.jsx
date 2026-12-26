@@ -30,6 +30,7 @@ import {
 } from '../lib/progression';
 import PlayerAvatar from '../components/PlayerAvatar';
 import LeagueBadge from '../components/LeagueBadge';
+import ContributionHeatmap from '../components/ContributionHeatmap';
 
 export default function DashboardPage() {
   const navigate = useNavigate();
@@ -588,6 +589,13 @@ export default function DashboardPage() {
               </ul>
             )}
           </div>
+
+          <ContributionHeatmap
+            history={history}
+            bestStreak={user.bestStreak ?? 0}
+            loading={loadingData}
+            error={historyError}
+          />
         </div>
       </div>
     </section>
