@@ -20,6 +20,17 @@ const execLimiter = rateLimit({
   },
 });
 
+const completionLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: isTest ? 200 : 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    error: { code: 'RATE_LIMIT_EXCEEDED', message: 'Too many completion requests, please slow down.' },
+  },
+});
+
 const runSchema = z.object({
   problemId: z.string().min(1),
   language: z.enum(['python', 'javascript', 'cpp', 'java']),
@@ -87,6 +98,7 @@ router.post(
 router.post(
   '/:matchId/complete',
   requireAuth,
+  completionLimiter,
   wrapAsync(async (req, res) => {
     const match = await matchService.completeParticipant(req.user.id, req.params.matchId);
     return sendSuccess(res, { match });

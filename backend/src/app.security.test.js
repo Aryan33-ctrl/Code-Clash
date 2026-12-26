@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import request from 'supertest';
-import createApp from './app.js';
+import createApp, { skipGlobalApiRateLimit } from './app.js';
 
 const app = createApp();
 
@@ -21,5 +21,22 @@ describe('request origin protection', () => {
 
     expect(res.status).toBe(200);
     expect(res.body.data.loggedOut).toBe(true);
+  });
+});
+
+describe('global API rate limiting', () => {
+  it('does not spend the shared API quota on match completion requests', () => {
+    expect(skipGlobalApiRateLimit({
+      method: 'POST',
+      path: '/matches/507f1f77bcf86cd799439011/complete',
+    })).toBe(true);
+    expect(skipGlobalApiRateLimit({
+      method: 'POST',
+      path: '/matches/507f1f77bcf86cd799439011/submit',
+    })).toBe(false);
+    expect(skipGlobalApiRateLimit({
+      method: 'GET',
+      path: '/matches/507f1f77bcf86cd799439011/complete',
+    })).toBe(false);
   });
 });

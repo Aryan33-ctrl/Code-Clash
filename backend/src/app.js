@@ -20,6 +20,10 @@ import problemRoutes from './routes/problem.routes.js';
 import hostRoutes from './routes/host.routes.js';
 import adminRoutes from './routes/admin.routes.js';
 
+export function skipGlobalApiRateLimit(req) {
+  return req.method === 'POST' && /^\/matches\/[^/]+\/complete\/?$/.test(req.path);
+}
+
 /**
  * Create and configure the Express application with hardened security headers,
  * strict CORS origin allowlist, NoSQL operator sanitization, and rate limiting.
@@ -96,6 +100,7 @@ function createApp() {
   const limiter = rateLimit({
     windowMs: config.rateLimit.windowMs,
     max: isTest ? 5000 : config.rateLimit.max,
+    skip: skipGlobalApiRateLimit,
     standardHeaders: true,
     legacyHeaders: false,
     message: {
