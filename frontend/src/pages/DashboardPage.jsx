@@ -69,7 +69,7 @@ export default function DashboardPage() {
       isTestProfile
         ? Promise.resolve({ history: [] })
         : api
-            .get('/matches/history')
+            .get('/matches/history?limit=365')
             .then(({ data }) => ({ history: data?.data?.history || [] }))
             .catch((error) => ({ error: error.message || 'Could not load recent matches.' })),
       api
