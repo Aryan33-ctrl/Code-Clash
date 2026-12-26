@@ -164,6 +164,19 @@ export const useAuthStore = create(
         }
       },
 
+      async updateAvatar(avatarUrl) {
+        const { user, accessToken } = get();
+        if (!user) return null;
+        if (user.isTestProfile && !accessToken) {
+          const updated = { ...user, avatarUrl: avatarUrl ?? null };
+          set({ user: updated });
+          return updated;
+        }
+        const { data } = await api.patch('/auth/me', { avatarUrl: avatarUrl ?? null });
+        set({ user: data.data.user });
+        return data.data.user;
+      },
+
       /**
        * Bootstrap session on app load: restore token header, then validate / refresh.
        */

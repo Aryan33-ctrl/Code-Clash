@@ -61,3 +61,32 @@ export const changePasswordSchema = z.object({
   currentPassword: z.string().min(1, 'Current password is required'),
   newPassword: passwordSchema,
 });
+
+const safeAvatarUrlSchema = z
+  .string()
+  .trim()
+  .refine(
+    (val) => {
+      if (val.startsWith('data:image/')) {
+        return (
+          val.length <= 350000 &&
+          /^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(val)
+        );
+      }
+      if (val.startsWith('https://') || val.startsWith('http://')) {
+        if (val.length > 2048) return false;
+        try {
+          const url = new URL(val);
+          return url.protocol === 'https:' || url.protocol === 'http:';
+        } catch {
+          return false;
+        }
+      }
+      return false;
+    },
+    'Avatar must be a PNG, JPEG, WebP, or GIF image (or valid http/https URL)'
+  );
+
+export const updateProfileSchema = z.object({
+  avatarUrl: safeAvatarUrlSchema.nullable(),
+});

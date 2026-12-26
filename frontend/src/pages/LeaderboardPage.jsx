@@ -178,8 +178,10 @@ export default function LeaderboardPage() {
                       <div className="flex items-center gap-2.5">
                         <PlayerAvatar
                           name={p.displayName || p.username}
+                          avatarUrl={p.avatarUrl}
                           size="sm"
                           highlight={isMe}
+                          enlargeable
                         />
                         <div>
                           <p className="font-semibold text-white">

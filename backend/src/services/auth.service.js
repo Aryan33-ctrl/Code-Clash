@@ -464,6 +464,19 @@ export async function getUserById(userId) {
   return user.toAuthProfile();
 }
 
+/**
+ * Update mutable profile fields (e.g. avatarUrl) for the authenticated user.
+ */
+export async function updateUserProfile(userId, { avatarUrl }) {
+  const user = await User.findById(userId);
+  if (!user || !user.isActive) {
+    throw new AppError('User not found', 404, 'USER_NOT_FOUND');
+  }
+  user.avatarUrl = avatarUrl ?? null;
+  await user.save();
+  return user.toAuthProfile();
+}
+
 export function setAuthCookies(res, tokens) {
   const accessMaxAge = parseDurationMs(config.jwt.accessExpiresIn);
   res.cookie(ACCESS_COOKIE, tokens.accessToken, {

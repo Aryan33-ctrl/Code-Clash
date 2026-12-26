@@ -263,9 +263,11 @@ export default function LobbyPage() {
                     <div className="flex items-center gap-3">
                       <PlayerAvatar
                         name={p.displayName}
+                        avatarUrl={p.avatarUrl}
                         size="md"
                         connected={p.connected}
                         highlight={p.ready || p.role === 'host'}
+                        enlargeable
                       />
                       <div>
                         <div className="flex items-center gap-2">

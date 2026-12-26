@@ -335,7 +335,12 @@ export default function LandingPage() {
                       >
                         #{p.rank}
                       </span>
-                      <PlayerAvatar name={p.displayName || p.username} size="sm" />
+                      <PlayerAvatar
+                        name={p.displayName || p.username}
+                        avatarUrl={p.avatarUrl}
+                        size="sm"
+                        enlargeable
+                      />
                       <div>
                         <p className="text-sm font-semibold text-white">{p.displayName}</p>
                         <p className="text-xs text-ink-dim">@{p.username} · Lv.{p.level}</p>

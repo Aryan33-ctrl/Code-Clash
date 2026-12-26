@@ -222,7 +222,13 @@ export default function ResultsPage() {
                     <td className="px-4 py-3 font-display font-bold text-accent">#{p.rank ?? '—'}</td>
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-2.5">
-                        <PlayerAvatar name={p.displayName} size="sm" highlight={isMe} />
+                        <PlayerAvatar
+                          name={p.displayName}
+                          avatarUrl={p.avatarUrl}
+                          size="sm"
+                          highlight={isMe}
+                          enlargeable
+                        />
                         <span className="font-semibold text-white">{p.displayName}</span>
                       </div>
                     </td>

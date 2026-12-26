@@ -1,8 +1,21 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Flame, Trophy, Target, Award, Shield, Lock, History, LayoutDashboard, Swords } from 'lucide-react';
+import {
+  Flame,
+  Trophy,
+  Target,
+  Award,
+  Shield,
+  Lock,
+  History,
+  LayoutDashboard,
+  Swords,
+  Camera,
+  RotateCcw,
+} from 'lucide-react';
 import api from '../lib/api';
 import { useAuthStore } from '../stores/authStore';
+import { useToastStore } from '../stores/toastStore';
 import {
   getXpProgress,
   getLeague,
@@ -10,14 +23,19 @@ import {
   computeAchievements,
 } from '../lib/progression';
 import PlayerAvatar from '../components/PlayerAvatar';
+import AvatarCropModal from '../components/AvatarCropModal';
 import LeagueBadge from '../components/LeagueBadge';
 import EmptyState from '../components/EmptyState';
 
 export default function ProfilePage() {
-  const { user, fetchMe } = useAuthStore();
+  const { user, fetchMe, updateAvatar } = useAuthStore();
+  const { push: pushToast } = useToastStore();
+  const fileInputRef = useRef(null);
   const [history, setHistory] = useState([]);
   const [loading, setLoading] = useState(true);
   const [historyError, setHistoryError] = useState('');
+  const [avatarBusy, setAvatarBusy] = useState(false);
+  const [pendingCropUrl, setPendingCropUrl] = useState(null);
 
   const userId = user?.id;
   const isTestProfile = user?.isTestProfile;
@@ -53,7 +71,87 @@ export default function ProfilePage() {
     };
   }, [userId, isTestProfile, fetchMe]);
 
+  useEffect(() => {
+    return () => {
+      if (pendingCropUrl) URL.revokeObjectURL(pendingCropUrl);
+    };
+  }, [pendingCropUrl]);
+
   if (!user) return null;
+
+  function handleAvatarChange(event) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+
+    if (!file.type.startsWith('image/')) {
+      pushToast({
+        title: 'Invalid File',
+        message: 'Please select a PNG, JPEG, WebP, or GIF image.',
+        variant: 'error',
+      });
+      return;
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
+      pushToast({
+        title: 'Image Too Large',
+        message: 'Please choose an image smaller than 5 MB.',
+        variant: 'error',
+      });
+      return;
+    }
+
+    if (pendingCropUrl) URL.revokeObjectURL(pendingCropUrl);
+    setPendingCropUrl(URL.createObjectURL(file));
+  }
+
+  function handleCropCancel() {
+    if (pendingCropUrl) URL.revokeObjectURL(pendingCropUrl);
+    setPendingCropUrl(null);
+  }
+
+  async function handleCropSave(dataUrl) {
+    setAvatarBusy(true);
+    try {
+      await updateAvatar(dataUrl);
+      pushToast({
+        title: 'Avatar Updated',
+        message: 'Your profile picture has been saved.',
+        variant: 'success',
+      });
+      if (pendingCropUrl) URL.revokeObjectURL(pendingCropUrl);
+      setPendingCropUrl(null);
+    } catch (err) {
+      pushToast({
+        title: 'Update Failed',
+        message: err.message || 'Could not update profile picture.',
+        variant: 'error',
+      });
+    } finally {
+      setAvatarBusy(false);
+    }
+  }
+
+  async function handleAvatarReset() {
+    setAvatarBusy(true);
+    try {
+      await updateAvatar(null);
+      pushToast({
+        title: 'Avatar Reset',
+        message: 'Reverted to your default initial badge.',
+        variant: 'info',
+      });
+    } catch (err) {
+      pushToast({
+        title: 'Reset Failed',
+        message: err.message || 'Could not reset profile picture.',
+        variant: 'error',
+      });
+    } finally {
+      setAvatarBusy(false);
+    }
+  }
 
   const xpInfo = getXpProgress(user.xp ?? 0, user.level ?? 1);
   const league = getLeague(user.rating ?? 1000);
@@ -66,7 +164,44 @@ export default function ProfilePage() {
       <div className="hud-panel-cyan hud-corners p-6 sm:p-8">
         <div className="flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-5">
-            <PlayerAvatar name={user.displayName || user.username} size="xl" highlight />
+            <div className="flex flex-col items-center gap-2">
+              <div className="relative group">
+                <PlayerAvatar
+                  name={user.displayName || user.username}
+                  avatarUrl={user.avatarUrl}
+                  size="xl"
+                  highlight
+                  enlargeable
+                />
+                <button
+                  type="button"
+                  disabled={avatarBusy}
+                  onClick={() => fileInputRef.current?.click()}
+                  title="Upload profile picture"
+                  aria-label="Upload profile picture"
+                  className="absolute -bottom-1.5 -right-1.5 flex h-7 w-7 items-center justify-center rounded-lg border border-cyan/60 bg-surface-100 text-cyan shadow-cyan-glow transition hover:bg-cyan hover:text-surface disabled:opacity-50"
+                >
+                  <Camera className="h-3.5 w-3.5" />
+                </button>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp,image/gif"
+                  className="hidden"
+                  onChange={handleAvatarChange}
+                />
+              </div>
+              {user.avatarUrl && (
+                <button
+                  type="button"
+                  disabled={avatarBusy}
+                  onClick={handleAvatarReset}
+                  className="inline-flex items-center gap-1 font-mono text-[10px] text-ink-dim transition hover:text-danger-soft disabled:opacity-50"
+                >
+                  <RotateCcw className="h-2.5 w-2.5" /> Reset DP
+                </button>
+              )}
+            </div>
             <div>
               <div className="flex flex-wrap items-center gap-2.5">
                 <h1 className="font-display text-2xl font-bold uppercase text-white sm:text-3xl">
@@ -258,6 +393,12 @@ export default function ProfilePage() {
           </div>
         )}
       </div>
+      <AvatarCropModal
+        imageUrl={pendingCropUrl}
+        onCancel={handleCropCancel}
+        onSave={handleCropSave}
+        busy={avatarBusy}
+      />
     </section>
   );
 }

@@ -10,6 +10,7 @@ import {
   verifyEmailSchema,
   resendVerificationSchema,
   changePasswordSchema,
+  updateProfileSchema,
 } from '../validators/auth.schema.js';
 import {
   registerUser,
@@ -20,6 +21,7 @@ import {
   logoutUser,
   changePassword,
   getUserById,
+  updateUserProfile,
   setAuthCookies,
   clearAuthCookies,
   AUTH_COOKIES,
@@ -256,6 +258,23 @@ router.get(
   requireAuth,
   wrapAsync(async (req, res) => {
     const user = await getUserById(req.user.id);
+    return sendSuccess(res, { user });
+  })
+);
+
+/**
+ * PATCH /api/auth/me
+ */
+router.patch(
+  '/me',
+  requireAuth,
+  wrapAsync(async (req, res) => {
+    const parsed = updateProfileSchema.safeParse(req.body || {});
+    if (!parsed.success) {
+      const message = parsed.error.issues.map((e) => e.message).join('. ');
+      throw new AppError(message, 400, 'VALIDATION_ERROR');
+    }
+    const user = await updateUserProfile(req.user.id, parsed.data);
     return sendSuccess(res, { user });
   })
 );

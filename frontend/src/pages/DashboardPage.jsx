@@ -187,7 +187,13 @@ export default function DashboardPage() {
       <div className="hud-panel-cyan hud-corners p-6">
         <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex items-center gap-4">
-            <PlayerAvatar name={user.displayName || user.username} size="xl" highlight />
+            <PlayerAvatar
+              name={user.displayName || user.username}
+              avatarUrl={user.avatarUrl}
+              size="xl"
+              highlight
+              enlargeable
+            />
             <div>
               <div className="flex flex-wrap items-center gap-2.5">
                 <h1 className="font-display text-2xl font-bold uppercase text-white sm:text-3xl">

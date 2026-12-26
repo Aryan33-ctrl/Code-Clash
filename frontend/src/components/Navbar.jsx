@@ -201,7 +201,12 @@ export default function Navbar() {
                 onClick={() => play('click')}
                 className="hidden items-center gap-2 rounded-lg border border-surface-300 bg-surface-100/80 px-2.5 py-1 transition hover:border-cyan/40 sm:flex"
               >
-                <PlayerAvatar name={user.displayName || user.username} size="sm" highlight />
+                <PlayerAvatar
+                  name={user.displayName || user.username}
+                  avatarUrl={user.avatarUrl}
+                  size="sm"
+                  highlight
+                />
                 <div className="hidden text-left md:block leading-tight">
                   <div className="flex items-center gap-1.5">
                     <span className="text-xs font-semibold text-ink">
@@ -267,7 +272,12 @@ export default function Navbar() {
                   className="flex items-center justify-between rounded-lg border border-surface-300 bg-surface-100 p-3"
                 >
                   <div className="flex items-center gap-2.5">
-                    <PlayerAvatar name={user.displayName || user.username} size="sm" highlight />
+                    <PlayerAvatar
+                      name={user.displayName || user.username}
+                      avatarUrl={user.avatarUrl}
+                      size="sm"
+                      highlight
+                    />
                     <div>
                       <p className="text-sm font-semibold">{user.displayName || user.username}</p>
                       <p className="text-xs text-ink-dim">Lv.{user.level ?? 1} · {user.xp ?? 0} XP</p>
