@@ -37,7 +37,9 @@ router.get(
   '/history',
   requireAuth,
   wrapAsync(async (req, res) => {
-    const history = await matchService.getUserMatchHistory(req.user.id);
+    const parsedLimit = parseInt(req.query.limit, 10);
+    const limit = Number.isFinite(parsedLimit) ? Math.min(Math.max(parsedLimit, 1), 500) : 20;
+    const history = await matchService.getUserMatchHistory(req.user.id, { limit });
     return sendSuccess(res, { history });
   })
 );
