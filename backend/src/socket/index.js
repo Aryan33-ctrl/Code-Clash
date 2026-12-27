@@ -1,5 +1,5 @@
 import { Server } from 'socket.io';
-import config from '../config/index.js';
+import { isAllowedOrigin } from '../config/index.js';
 import logger from '../utils/logger.js';
 import * as roomService from '../services/room.service.js';
 import * as matchService from '../services/match.service.js';
@@ -17,7 +17,10 @@ export function getIo() {
 export function initSocket(httpServer) {
   io = new Server(httpServer, {
     cors: {
-      origin: config.corsOrigins,
+      origin(origin, callback) {
+        if (isAllowedOrigin(origin)) return callback(null, true);
+        return callback(null, false);
+      },
       credentials: true,
       methods: ['GET', 'POST'],
     },

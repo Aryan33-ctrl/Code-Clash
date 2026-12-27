@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import request from 'supertest';
 import createApp, { skipGlobalApiRateLimit } from './app.js';
+import { isAllowedOrigin } from './config/index.js';
 
 const app = createApp();
 
@@ -21,6 +22,11 @@ describe('request origin protection', () => {
 
     expect(res.status).toBe(200);
     expect(res.body.data.loggedOut).toBe(true);
+  });
+
+  it('allows configured origins and rejects untrusted origins via isAllowedOrigin', () => {
+    expect(isAllowedOrigin('http://localhost:5173')).toBe(true);
+    expect(isAllowedOrigin('https://attacker.example')).toBe(false);
   });
 });
 

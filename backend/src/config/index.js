@@ -12,10 +12,18 @@ dotenv.config({ path: path.resolve(__dirname, '../../.env') });
 const corsOriginsRaw = process.env.CORS_ORIGINS || process.env.FRONTEND_URL || 'http://localhost:5173';
 const corsOrigins = corsOriginsRaw
   .split(',')
-  .map((s) => s.trim())
+  .map((s) => s.trim().replace(/\/+$/, ''))
   .filter(Boolean);
 
 const isProduction = process.env.NODE_ENV === 'production';
+const VERCEL_PROJECT_ORIGIN_RE = /^https:\/\/code-clash(-[a-z0-9-]+)?\.vercel\.app$/;
+
+export function isAllowedOrigin(origin) {
+  if (!origin) return true;
+  if (corsOrigins.includes(origin)) return true;
+  if (isProduction && VERCEL_PROJECT_ORIGIN_RE.test(origin)) return true;
+  return false;
+}
 
 const DEFAULT_ACCESS_SECRET = 'dev_access_secret_change_me_32chars_min';
 const DEFAULT_REFRESH_SECRET = 'dev_refresh_secret_change_me_32chars_min';

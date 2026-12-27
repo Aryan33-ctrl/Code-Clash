@@ -4,7 +4,7 @@ import cors from 'cors';
 import cookieParser from 'cookie-parser';
 import rateLimit from 'express-rate-limit';
 import pinoHttp from 'pino-http';
-import config from './config/index.js';
+import config, { isAllowedOrigin } from './config/index.js';
 import AppError from './utils/AppError.js';
 import logger from './utils/logger.js';
 import { errorHandler } from './middleware/errorHandler.js';
@@ -39,7 +39,7 @@ function createApp() {
   app.use((req, _res, next) => {
     const origin = req.get('origin');
     const isSafeMethod = ['GET', 'HEAD', 'OPTIONS'].includes(req.method);
-    if (!isSafeMethod && origin && !config.corsOrigins.includes(origin)) {
+    if (!isSafeMethod && origin && !isAllowedOrigin(origin)) {
       return next(new AppError('Request origin is not allowed', 403, 'ORIGIN_NOT_ALLOWED'));
     }
     return next();
@@ -56,8 +56,7 @@ function createApp() {
   app.use(
     cors({
       origin(origin, callback) {
-        if (!origin) return callback(null, true);
-        if (config.corsOrigins.includes(origin)) {
+        if (isAllowedOrigin(origin)) {
           return callback(null, true);
         }
         return callback(null, false);
