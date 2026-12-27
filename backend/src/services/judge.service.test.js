@@ -85,4 +85,47 @@ describe('OnlineCompiler.io result mapping', () => {
     );
     expect(res.status).toBe('tle');
   });
+
+  it('short-circuits remaining tests on compilation_error', async () => {
+    const originalApiKey = config.onlineCompiler.apiKey;
+    const originalFetch = globalThis.fetch;
+    let callCount = 0;
+    config.onlineCompiler.apiKey = 'test-key';
+    globalThis.fetch = async () => {
+      callCount += 1;
+      return {
+        ok: true,
+        json: async () => ({
+          output: '',
+          error: 'Main.java:1: error: class expected',
+          status: 'error',
+          exit_code: 1,
+          time: '0',
+          memory: '0',
+        }),
+      };
+    };
+
+    try {
+      const result = await judgeSubmission({
+        sourceCode: 'broken java',
+        language: 'java',
+        problem: {
+          sampleTests: [{ input: '1', expectedOutput: '1' }],
+          hiddenTests: [
+            { input: '2', expectedOutput: '2' },
+            { input: '3', expectedOutput: '3' },
+          ],
+          timeLimitMs: 2000,
+          memoryLimitMb: 256,
+        },
+      });
+
+      expect(result.status).toBe('compilation_error');
+      expect(callCount).toBe(1);
+    } finally {
+      config.onlineCompiler.apiKey = originalApiKey;
+      globalThis.fetch = originalFetch;
+    }
+  });
 });

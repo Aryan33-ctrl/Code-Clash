@@ -137,34 +137,56 @@ async function runWithOnlineCompiler({
   skipComparison = false,
 }) {
   const base = (config.onlineCompiler.apiUrl || 'https://api.onlinecompiler.io').replace(/\/$/, '');
-  const res = await fetch(`${base}/api/run-code-sync/`, {
-    method: 'POST',
-    headers: {
-      Authorization: config.onlineCompiler.apiKey,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      compiler: compilerId,
-      code: sourceCode,
-      input: stdin ?? '',
-    }),
-    signal: AbortSignal.timeout(15000),
-  });
+  const maxAttempts = 2;
+  let lastError = null;
 
-  if (!res.ok) {
-    const text = await res.text().catch(() => '');
-    logger.error({ status: res.status, text }, 'OnlineCompiler request failed');
-    throw new AppError('Code execution service unavailable', 503, 'JUDGE_UNAVAILABLE');
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    try {
+      const res = await fetch(`${base}/api/run-code-sync/`, {
+        method: 'POST',
+        headers: {
+          Authorization: config.onlineCompiler.apiKey,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          compiler: compilerId,
+          code: sourceCode,
+          input: stdin ?? '',
+        }),
+        signal: AbortSignal.timeout(15000),
+      });
+
+      if (res.ok) {
+        const result = await res.json();
+        return mapOnlineCompilerResult(result, {
+          language,
+          expectedOutput,
+          timeLimitMs,
+          compareMode,
+          skipComparison,
+        });
+      }
+
+      const text = await res.text().catch(() => '');
+      const isTransient = res.status === 429 || res.status >= 500;
+      logger.error({ status: res.status, text, attempt }, 'OnlineCompiler request failed');
+      lastError = new AppError('Code execution service unavailable', 503, 'JUDGE_UNAVAILABLE');
+      if (!isTransient || attempt === maxAttempts) {
+        throw lastError;
+      }
+    } catch (err) {
+      if (err instanceof AppError && err.code === 'JUDGE_UNAVAILABLE') {
+        if (attempt === maxAttempts) throw err;
+      } else {
+        logger.error({ err: err?.message, attempt }, 'OnlineCompiler fetch error');
+        lastError = new AppError('Code execution service unavailable', 503, 'JUDGE_UNAVAILABLE');
+        if (attempt === maxAttempts) throw lastError;
+      }
+    }
+    await sleep(500);
   }
 
-  const result = await res.json();
-  return mapOnlineCompilerResult(result, {
-    language,
-    expectedOutput,
-    timeLimitMs,
-    compareMode,
-    skipComparison,
-  });
+  throw lastError || new AppError('Code execution service unavailable', 503, 'JUDGE_UNAVAILABLE');
 }
 
 export function mapOnlineCompilerResult(
@@ -411,10 +433,6 @@ export async function runProblemSamples({ sourceCode, language, problem, customI
     );
   }
 
-  const testResults = [];
-  let passedCount = 0;
-  let overall = 'accepted';
-
   for (let i = 0; i < samples.length; i += 1) {
     const test = samples[i];
     if (typeof test.input !== 'string' || typeof test.expectedOutput !== 'string') {
@@ -424,9 +442,10 @@ export async function runProblemSamples({ sourceCode, language, problem, customI
         'INVALID_TEST_CASES'
       );
     }
+  }
 
-     
-    const r = await runTestCase({
+  const rawResults = await runTestsWithConcurrency(samples, (test) =>
+    runTestCase({
       sourceCode: wrappedCode,
       language,
       stdin: test.input,
@@ -434,7 +453,16 @@ export async function runProblemSamples({ sourceCode, language, problem, customI
       timeLimitMs: problem.timeLimitMs,
       memoryLimitMb: problem.memoryLimitMb,
       compareMode,
-    });
+    })
+  );
+
+  const testResults = [];
+  let passedCount = 0;
+  let overall = 'accepted';
+
+  for (let i = 0; i < rawResults.length; i += 1) {
+    const test = samples[i];
+    const r = rawResults[i];
 
     if (r.status === 'passed') passedCount += 1;
     else if (r.status === 'compilation_error') overall = 'compilation_error';
@@ -453,8 +481,6 @@ export async function runProblemSamples({ sourceCode, language, problem, customI
       expectedOutput: test.expectedOutput,
       isHidden: false,
     });
-
-    if (r.status === 'compilation_error') break;
   }
 
   if (samples.length > 0 && passedCount === samples.length) overall = 'accepted';
@@ -509,13 +535,8 @@ export async function judgeSubmission({ sourceCode, language, problem, requireFu
   const wrappedCode = wrapSourceForExecution({ sourceCode, language, problem });
   const compareMode = problem.functionSignature?.compareMode || 'exact';
 
-  const results = [];
-  let passed = 0;
-  let overall = 'accepted';
-
-  for (const test of all) {
-     
-    const r = await runTestCase({
+  const rawResults = await runTestsWithConcurrency(all, (test) =>
+    runTestCase({
       sourceCode: wrappedCode,
       language,
       stdin: test.input,
@@ -523,7 +544,16 @@ export async function judgeSubmission({ sourceCode, language, problem, requireFu
       timeLimitMs: problem.timeLimitMs,
       memoryLimitMb: problem.memoryLimitMb,
       compareMode,
-    });
+    })
+  );
+
+  const results = [];
+  let passed = 0;
+  let overall = 'accepted';
+
+  for (let i = 0; i < rawResults.length; i += 1) {
+    const test = all[i];
+    const r = rawResults[i];
 
     if (r.status === 'passed') {
       passed += 1;
@@ -562,8 +592,6 @@ export async function judgeSubmission({ sourceCode, language, problem, requireFu
             }
           : {}),
       });
-
-      if (r.status === 'compilation_error') break;
     }
   }
 
@@ -576,6 +604,30 @@ export async function judgeSubmission({ sourceCode, language, problem, requireFu
     totalCount: all.length,
     testResults: results,
   };
+}
+
+/**
+ * Run the first test case to catch compilation errors fast, then batch remaining tests
+ * with bounded concurrency so multi-test submissions finish well within HTTP timeouts.
+ */
+async function runTestsWithConcurrency(tests, runOne, concurrency = 3) {
+  if (!tests.length) return [];
+  const first = await runOne(tests[0]);
+  const results = [first];
+  if (first.status === 'compilation_error') {
+    return results;
+  }
+
+  for (let i = 1; i < tests.length; i += concurrency) {
+    const batch = tests.slice(i, i + concurrency);
+    const batchResults = await Promise.all(batch.map((t) => runOne(t)));
+    results.push(...batchResults);
+    if (batchResults.some((r) => r.status === 'compilation_error')) {
+      break;
+    }
+  }
+
+  return results;
 }
 
 function sleep(ms) {
