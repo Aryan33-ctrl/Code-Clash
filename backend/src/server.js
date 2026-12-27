@@ -16,14 +16,6 @@ async function start() {
     await connectDatabase();
     getRedisClient();
 
-    try {
-      await runDataMigrations();
-      await seedCuratedProblems();
-      await auditAndRepairProblems();
-    } catch (err) {
-      logger.warn({ err: err.message }, 'Problem seed/migration skipped or failed');
-    }
-
     const app = createApp();
     const server = http.createServer(app);
 
@@ -34,6 +26,17 @@ async function start() {
         port: config.port,
         env: config.env,
       }, `CodeClash API listening on port ${config.port}`);
+
+      // Run migrations and problem seeding in the background so startup never blocks HTTP readiness
+      (async () => {
+        try {
+          await runDataMigrations();
+          await seedCuratedProblems();
+          await auditAndRepairProblems();
+        } catch (err) {
+          logger.warn({ err: err.message }, 'Problem seed/migration skipped or failed');
+        }
+      })();
     });
 
     const shutdown = async (signal) => {

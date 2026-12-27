@@ -7,10 +7,24 @@ import axios from 'axios';
 const api = axios.create({
   baseURL: `${(import.meta.env.VITE_API_URL || '').replace(/\/$/, '')}/api`,
   withCredentials: true,
+  timeout: 30000,
   headers: {
     'Content-Type': 'application/json',
   },
 });
+
+const RETRYABLE_POST_PATHS = ['/auth/login', '/auth/refresh'];
+const MAX_NETWORK_RETRIES = 2;
+
+function isRetryableNetworkError(error) {
+  if (error.response || error.code === 'ERR_CANCELED') return false;
+  const req = error.config;
+  if (!req) return false;
+  const method = (req.method || 'get').toLowerCase();
+  if (method === 'get' || method === 'head' || method === 'options') return true;
+  const url = req.url || '';
+  return RETRYABLE_POST_PATHS.some((p) => url.includes(p));
+}
 
 let accessToken = null;
 let refreshHandler = null;
@@ -49,6 +63,17 @@ api.interceptors.response.use(
     const status = error.response?.status;
     const reqUrl = originalRequest?.url || '';
 
+    // Automatically retry transient network errors (e.g., brief server restart / cold start)
+    if (isRetryableNetworkError(error)) {
+      const retryCount = originalRequest._networkRetryCount || 0;
+      if (retryCount < MAX_NETWORK_RETRIES) {
+        originalRequest._networkRetryCount = retryCount + 1;
+        const delayMs = 1500 * originalRequest._networkRetryCount;
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+        return api(originalRequest);
+      }
+    }
+
     const shouldRefresh =
       status === 401 &&
       originalRequest &&
@@ -80,6 +105,13 @@ api.interceptors.response.use(
       const err = new Error(payload.error.message || 'Request failed');
       err.code = payload.error.code;
       err.status = status;
+      return Promise.reject(err);
+    }
+    if (!error.response) {
+      const err = new Error(
+        'Unable to reach the server. Please check your connection and try again.'
+      );
+      err.code = 'NETWORK_ERROR';
       return Promise.reject(err);
     }
     return Promise.reject(error);

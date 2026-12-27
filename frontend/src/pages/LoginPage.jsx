@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ShieldCheck, Eye, EyeOff, Terminal, ArrowRight } from 'lucide-react';
 import { useAuthStore } from '../stores/authStore';
@@ -13,6 +13,16 @@ export default function LoginPage() {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [localError, setLocalError] = useState('');
+  const [slowLoading, setSlowLoading] = useState(false);
+
+  useEffect(() => {
+    if (!isLoading) {
+      setSlowLoading(false);
+      return;
+    }
+    const timer = setTimeout(() => setSlowLoading(true), 4000);
+    return () => clearTimeout(timer);
+  }, [isLoading]);
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -111,9 +121,14 @@ export default function LoginPage() {
           </div>
 
           <button type="submit" className="btn-primary w-full py-3" disabled={isLoading}>
-            {isLoading ? 'Authenticating…' : 'Enter Arena'}
+            {isLoading ? (slowLoading ? 'Waking up server…' : 'Authenticating…') : 'Enter Arena'}
             <ArrowRight className="h-4 w-4" />
           </button>
+          {slowLoading && (
+            <p className="text-center text-[11px] text-ink-muted">
+              Server is waking up or retrying connection, please wait…
+            </p>
+          )}
         </form>
 
         {import.meta.env.DEV && (
