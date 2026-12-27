@@ -12,7 +12,8 @@ export function getSocket() {
     return socket;
   }
 
-  socket = io('/', {
+  const socketUrl = import.meta.env.DEV ? '/' : import.meta.env.VITE_API_URL || '/';
+  socket = io(socketUrl, {
     path: '/socket.io',
     autoConnect: false,
     auth: (cb) => cb({ token: getAccessToken() }),

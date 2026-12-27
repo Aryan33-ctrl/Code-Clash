@@ -5,7 +5,7 @@ import axios from 'axios';
  * Uses cookie credentials, attaches Bearer access token, and auto-refreshes once on 401.
  */
 const api = axios.create({
-  baseURL: '/api',
+  baseURL: `${(import.meta.env.VITE_API_URL || '').replace(/\/$/, '')}/api`,
   withCredentials: true,
   headers: {
     'Content-Type': 'application/json',
