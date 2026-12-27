@@ -1,0 +1,15 @@
+name: Backend Keepalive
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Ping Render health endpoint
+        run: |
+          curl -fsS --retry 2 --max-time 30 https://codeclash-backend-8y2a.onrender.com/api/health/ready
