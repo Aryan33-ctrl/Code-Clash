@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { Routes, Route, Navigate, useLocation, Link } from 'react-router-dom';
 import { Cpu } from 'lucide-react';
 import { useAuthStore } from './stores/authStore';
@@ -7,17 +7,29 @@ import Navbar from './components/Navbar';
 import ToastContainer from './components/ToastContainer';
 import LandingPage from './pages/LandingPage';
 import LoginPage from './pages/LoginPage';
-import RegisterPage from './pages/RegisterPage';
-import VerifyEmailPage from './pages/VerifyEmailPage';
 import DashboardPage from './pages/DashboardPage';
-import CreateRoomPage from './pages/CreateRoomPage';
-import JoinRoomPage from './pages/JoinRoomPage';
-import LobbyPage from './pages/LobbyPage';
-import ArenaPage from './pages/ArenaPage';
-import ResultsPage from './pages/ResultsPage';
-import HistoryPage from './pages/HistoryPage';
-import ProfilePage from './pages/ProfilePage';
-import LeaderboardPage from './pages/LeaderboardPage';
+
+const RegisterPage = lazy(() => import('./pages/RegisterPage'));
+const VerifyEmailPage = lazy(() => import('./pages/VerifyEmailPage'));
+const CreateRoomPage = lazy(() => import('./pages/CreateRoomPage'));
+const JoinRoomPage = lazy(() => import('./pages/JoinRoomPage'));
+const LobbyPage = lazy(() => import('./pages/LobbyPage'));
+const ArenaPage = lazy(() => import('./pages/ArenaPage'));
+const ResultsPage = lazy(() => import('./pages/ResultsPage'));
+const HistoryPage = lazy(() => import('./pages/HistoryPage'));
+const ProfilePage = lazy(() => import('./pages/ProfilePage'));
+const LeaderboardPage = lazy(() => import('./pages/LeaderboardPage'));
+
+function RouteLoader() {
+  return (
+    <div className="flex min-h-[60vh] items-center justify-center">
+      <div className="flex items-center gap-3 text-sm text-cyan">
+        <Cpu className="h-5 w-5 animate-spin" />
+        <span className="font-hud uppercase tracking-widest">Loading Sector…</span>
+      </div>
+    </div>
+  );
+}
 
 function RequireAuth({ children }) {
   const user = useAuthStore((s) => s.user);
@@ -72,7 +84,8 @@ export default function App() {
         {!isArenaRoute && <Navbar />}
 
         <main className="flex-1">
-          <Routes>
+          <Suspense fallback={<RouteLoader />}>
+            <Routes>
             <Route path="/" element={<LandingPage />} />
             <Route path="/login" element={<LoginPage />} />
             <Route path="/register" element={<RegisterPage />} />
@@ -144,6 +157,7 @@ export default function App() {
             />
             <Route path="*" element={<NotFoundPage />} />
           </Routes>
+          </Suspense>
         </main>
 
         <ToastContainer />

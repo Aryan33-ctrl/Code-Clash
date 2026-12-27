@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import api from '../lib/api';
 import { connectSocket, getSocket } from '../lib/socket';
 import { useToastStore } from './toastStore';
+import { useAuthStore } from './authStore';
 import { audioManager } from '../lib/audioManager';
 
 export const useRoomStore = create((set, get) => ({
@@ -67,14 +68,38 @@ export const useRoomStore = create((set, get) => ({
   },
 
   async setReady(ready) {
-    const { room } = get();
-    if (!room) return;
-    const { data } = await api.post(`/rooms/${room.id}/ready`, { ready });
-    set({ room: data.data.room });
+    const prevRoom = get().room;
+    if (!prevRoom) return;
+    const currentUserId = useAuthStore.getState().user?.id;
+
+    // Optimistic update so Lock In feels instantaneous
+    if (currentUserId && Array.isArray(prevRoom.participants)) {
+      set({
+        room: {
+          ...prevRoom,
+          participants: prevRoom.participants.map((p) =>
+            p.userId === currentUserId ? { ...p, ready } : p
+          ),
+        },
+      });
+    }
     audioManager.play('ready');
-    const s = getSocket();
-    if (s.connected) {
-      s.emit('lobby:ready', { roomId: room.id, ready });
+
+    try {
+      const { data } = await api.post(`/rooms/${prevRoom.id}/ready`, { ready });
+      set({ room: data.data.room });
+      const s = getSocket();
+      if (s.connected) {
+        s.emit('lobby:ready', { roomId: prevRoom.id, ready });
+      }
+    } catch (err) {
+      set({ room: prevRoom });
+      useToastStore.getState().push({
+        title: 'Ready State Failed',
+        message: err.message || 'Could not update ready state.',
+        variant: 'error',
+      });
+      throw err;
     }
   },
 

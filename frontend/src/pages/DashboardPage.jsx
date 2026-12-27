@@ -32,6 +32,12 @@ import PlayerAvatar from '../components/PlayerAvatar';
 import LeagueBadge from '../components/LeagueBadge';
 import ContributionHeatmap from '../components/ContributionHeatmap';
 
+const dashboardCache = {
+  userId: null,
+  history: [],
+  leaders: [],
+};
+
 export default function DashboardPage() {
   const navigate = useNavigate();
   const { user, fetchMe } = useAuthStore();
@@ -39,9 +45,11 @@ export default function DashboardPage() {
   const { notifications } = useToastStore();
   const { play, setMusicMode } = useAudioStore();
 
-  const [history, setHistory] = useState([]);
-  const [leaders, setLeaders] = useState([]);
-  const [loadingData, setLoadingData] = useState(true);
+  const hasWarmCache = Boolean(user?.id && dashboardCache.userId === user.id);
+
+  const [history, setHistory] = useState(() => (hasWarmCache ? dashboardCache.history : []));
+  const [leaders, setLeaders] = useState(() => (hasWarmCache ? dashboardCache.leaders : []));
+  const [loadingData, setLoadingData] = useState(() => !hasWarmCache);
   const [historyError, setHistoryError] = useState('');
   const [leadersError, setLeadersError] = useState('');
   const [quickBusy, setQuickBusy] = useState(false);
@@ -56,9 +64,13 @@ export default function DashboardPage() {
   useEffect(() => {
     let active = true;
     if (!userId) return undefined;
-    setLoadingData(true);
-    setHistory([]);
-    setLeaders([]);
+
+    const isWarm = dashboardCache.userId === userId;
+    if (!isWarm) {
+      setLoadingData(true);
+      setHistory([]);
+      setLeaders([]);
+    }
     setHistoryError('');
     setLeadersError('');
 
@@ -85,10 +97,19 @@ export default function DashboardPage() {
     ])
       .then(([histRes, lbRes]) => {
         if (!active) return;
-        if (histRes.error) setHistoryError(histRes.error);
-        else setHistory(histRes.history);
-        if (lbRes.error) setLeadersError(lbRes.error);
-        else setLeaders(lbRes.leaders);
+        dashboardCache.userId = userId;
+        if (histRes.error) {
+          setHistoryError(histRes.error);
+        } else {
+          dashboardCache.history = histRes.history;
+          setHistory(histRes.history);
+        }
+        if (lbRes.error) {
+          setLeadersError(lbRes.error);
+        } else {
+          dashboardCache.leaders = lbRes.leaders;
+          setLeaders(lbRes.leaders);
+        }
       })
       .finally(() => {
         if (active) setLoadingData(false);
