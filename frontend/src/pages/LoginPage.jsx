@@ -40,7 +40,10 @@ export default function LoginPage() {
     } catch (err) {
       if (err.code === 'EMAIL_NOT_VERIFIED') {
         navigate('/verify-email', {
-          state: { email: identifier.includes('@') ? identifier.trim() : '' },
+          state: {
+            email: identifier.includes('@') ? identifier.trim() : '',
+            notice: 'Please verify your email with the 6-digit code sent to your inbox, or request a new code below.',
+          },
         });
       }
       play('submitFail');

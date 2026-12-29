@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowRight, MailCheck } from 'lucide-react';
 import { useAuthStore } from '../stores/authStore';
@@ -17,6 +17,16 @@ export default function VerifyEmailPage() {
   const [code, setCode] = useState('');
   const [notice, setNotice] = useState(location.state?.notice || '');
   const [localError, setLocalError] = useState('');
+  const [slowLoading, setSlowLoading] = useState(false);
+
+  useEffect(() => {
+    if (!isLoading) {
+      setSlowLoading(false);
+      return undefined;
+    }
+    const timer = setTimeout(() => setSlowLoading(true), 4000);
+    return () => clearTimeout(timer);
+  }, [isLoading]);
 
   async function handleVerify(event) {
     event.preventDefault();
@@ -113,9 +123,14 @@ export default function VerifyEmailPage() {
           </div>
 
           <button type="submit" className="btn-primary w-full py-3" disabled={isLoading}>
-            {isLoading ? 'Verifying…' : 'Verify Email'}
+            {isLoading ? (slowLoading ? 'Waking up server…' : 'Verifying…') : 'Verify Email'}
             <ArrowRight className="h-4 w-4" />
           </button>
+          {slowLoading && (
+            <p className="text-center text-[11px] text-ink-muted">
+              Server is waking up or retrying connection, please wait…
+            </p>
+          )}
         </form>
 
         <button

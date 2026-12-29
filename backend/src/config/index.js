@@ -74,13 +74,14 @@ const config = {
     maxLoginAttempts: parseInt(process.env.AUTH_MAX_LOGIN_ATTEMPTS, 10) || 5,
     lockoutMinutes: parseInt(process.env.AUTH_LOCKOUT_MINUTES, 10) || 15,
     emailOtpSecret: process.env.EMAIL_OTP_SECRET || refreshSecret,
-    requireEmailVerification:
-      process.env.REQUIRE_EMAIL_VERIFICATION !== undefined
-        ? process.env.REQUIRE_EMAIL_VERIFICATION === 'true'
-        : process.env.NODE_ENV === 'test',
+    requireEmailVerification: process.env.REQUIRE_EMAIL_VERIFICATION !== 'false',
   },
 
   email: {
+    resendApiKey: process.env.RESEND_API_KEY || '',
+    brevoApiKey: process.env.BREVO_API_KEY || '',
+    webhookUrl: process.env.EMAIL_WEBHOOK_URL || '',
+    webhookSecret: process.env.EMAIL_WEBHOOK_SECRET || '',
     smtpHost: process.env.SMTP_HOST || '',
     smtpPort: parseInt(process.env.SMTP_PORT, 10) || 587,
     smtpSecure: process.env.SMTP_SECURE === 'true',
