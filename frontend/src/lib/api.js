@@ -7,13 +7,19 @@ import axios from 'axios';
 const api = axios.create({
   baseURL: `${(import.meta.env.VITE_API_URL || '').replace(/\/$/, '')}/api`,
   withCredentials: true,
-  timeout: 30000,
+  timeout: 45000,
   headers: {
     'Content-Type': 'application/json',
   },
 });
 
-const RETRYABLE_POST_PATHS = ['/auth/login', '/auth/refresh'];
+const RETRYABLE_POST_PATHS = [
+  '/auth/login',
+  '/auth/register',
+  '/auth/verify-email',
+  '/auth/resend-verification',
+  '/auth/refresh',
+];
 const MAX_NETWORK_RETRIES = 2;
 
 function isRetryableNetworkError(error) {

@@ -6,9 +6,9 @@ import ErrorBoundary from './components/ErrorBoundary';
 import Navbar from './components/Navbar';
 import ToastContainer from './components/ToastContainer';
 import LandingPage from './pages/LandingPage';
-import LoginPage from './pages/LoginPage';
-import DashboardPage from './pages/DashboardPage';
 
+const LoginPage = lazy(() => import('./pages/LoginPage'));
+const DashboardPage = lazy(() => import('./pages/DashboardPage'));
 const RegisterPage = lazy(() => import('./pages/RegisterPage'));
 const VerifyEmailPage = lazy(() => import('./pages/VerifyEmailPage'));
 const CreateRoomPage = lazy(() => import('./pages/CreateRoomPage'));
@@ -73,6 +73,11 @@ export default function App() {
 
   useEffect(() => {
     bootstrap();
+    // Pre-warm the backend (e.g. Render cold start) while the user interacts with auth pages
+    if (import.meta.env.PROD) {
+      const base = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
+      fetch(`${base}/api/health`, { method: 'GET', mode: 'cors' }).catch(() => {});
+    }
   }, [bootstrap]);
 
   // Full-screen immersion for Coding Arena

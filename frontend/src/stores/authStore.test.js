@@ -81,4 +81,24 @@ describe('auth session refresh', () => {
     ).resolves.toEqual(user);
     expect(useAuthStore.getState().accessToken).toBe('verified-access-token');
   });
+
+  it('authenticates immediately on register when verification is not required', async () => {
+    const user = { id: 'instant-user', username: 'rookie' };
+    const registration = {
+      verificationRequired: false,
+      user,
+      accessToken: 'instant-access-token',
+    };
+    mocks.post.mockResolvedValueOnce({ data: { data: registration } });
+
+    await expect(
+      useAuthStore.getState().register({
+        username: 'rookie',
+        email: 'rookie@example.com',
+        password: 'password123',
+      })
+    ).resolves.toEqual(registration);
+    expect(useAuthStore.getState().user).toEqual(user);
+    expect(useAuthStore.getState().accessToken).toBe('instant-access-token');
+  });
 });

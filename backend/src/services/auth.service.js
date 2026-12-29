@@ -182,7 +182,7 @@ function cookieOptions(expires) {
 /**
  * Create an unverified student account and email a one-time verification code.
  */
-export async function registerUser(input) {
+export async function registerUser(input, meta = {}) {
   const { username, email, password } = input;
   const displayName = input.displayName || username;
 
@@ -198,6 +198,7 @@ export async function registerUser(input) {
   }
 
   const passwordHash = await User.hashPassword(password);
+  const requireVerification = config.auth.requireEmailVerification;
 
   const user = await User.create({
     username,
@@ -205,10 +206,28 @@ export async function registerUser(input) {
     passwordHash,
     displayName,
     role: 'student',
-    emailVerified: false,
+    emailVerified: !requireVerification,
+    ...(requireVerification ? {} : { lastLoginAt: new Date() }),
   });
 
-  await issueEmailVerification(user);
+  if (!requireVerification) {
+    const accessToken = signAccessToken(user);
+    const { token: refreshToken, expiresAt } = await issueRefreshToken(user, meta);
+    return {
+      verificationRequired: false,
+      user: user.toAuthProfile(),
+      accessToken,
+      refreshToken,
+      refreshExpiresAt: expiresAt,
+    };
+  }
+
+  try {
+    await issueEmailVerification(user);
+  } catch (err) {
+    await User.deleteOne?.({ _id: user._id }).catch(() => {});
+    throw err;
+  }
   return { email: user.email };
 }
 
@@ -322,10 +341,13 @@ export async function loginUser(input, meta = {}) {
   }
 
   if (!user.emailVerified) {
-    user.failedLoginAttempts = 0;
-    user.lockUntil = null;
-    await user.save();
-    throw new AppError('Verify your email before signing in', 403, 'EMAIL_NOT_VERIFIED');
+    if (config.auth.requireEmailVerification) {
+      user.failedLoginAttempts = 0;
+      user.lockUntil = null;
+      await user.save();
+      throw new AppError('Verify your email before signing in', 403, 'EMAIL_NOT_VERIFIED');
+    }
+    user.emailVerified = true;
   }
 
   // Upgrade legacy 'player' role transparently if needed

@@ -40,12 +40,14 @@ describe('email verification delivery', () => {
       expiresInMinutes: 10,
     });
 
-    expect(mocks.createTransport).toHaveBeenCalledWith({
-      host: 'smtp.example.com',
-      port: 587,
-      secure: false,
-      auth: { user: 'mailer@example.com', pass: 'test-password' },
-    });
+    expect(mocks.createTransport).toHaveBeenCalledWith(
+      expect.objectContaining({
+        host: 'smtp.example.com',
+        port: 587,
+        secure: false,
+        auth: { user: 'mailer@example.com', pass: 'test-password' },
+      })
+    );
     expect(mocks.sendMail).toHaveBeenCalledWith(
       expect.objectContaining({
         from: 'CodeClash <noreply@example.com>',

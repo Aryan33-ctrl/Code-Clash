@@ -122,7 +122,19 @@ router.post(
       throw new AppError(message, 400, 'VALIDATION_ERROR');
     }
 
-    const result = await registerUser(parsed.data);
+    const result = await registerUser(parsed.data, clientMeta(req));
+    if (result.verificationRequired === false && result.accessToken) {
+      setAuthCookies(res, result);
+      return sendSuccess(
+        res,
+        {
+          verificationRequired: false,
+          user: result.user,
+          accessToken: result.accessToken,
+        },
+        201
+      );
+    }
     return sendSuccess(res, { verificationRequired: true, email: result.email }, 202);
   })
 );

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { UserPlus, Eye, EyeOff, ArrowRight } from 'lucide-react';
 import { useAuthStore } from '../stores/authStore';
@@ -18,6 +18,16 @@ export default function RegisterPage() {
   });
   const [showPassword, setShowPassword] = useState(false);
   const [localError, setLocalError] = useState('');
+  const [slowLoading, setSlowLoading] = useState(false);
+
+  useEffect(() => {
+    if (!isLoading) {
+      setSlowLoading(false);
+      return undefined;
+    }
+    const timer = setTimeout(() => setSlowLoading(true), 4000);
+    return () => clearTimeout(timer);
+  }, [isLoading]);
 
   function update(field) {
     return (e) => setForm((prev) => ({ ...prev, [field]: e.target.value }));
@@ -51,23 +61,19 @@ export default function RegisterPage() {
     }
 
     try {
-      await register({
+      const result = await register({
         username: uname,
         email: form.email.trim(),
         password: form.password,
         displayName: form.displayName.trim() || undefined,
       });
       play('ready');
-      navigate('/verify-email', { state: { email: form.email.trim() } });
-    } catch (err) {
-      if (['EMAIL_NOT_CONFIGURED', 'EMAIL_DELIVERY_FAILED'].includes(err.code)) {
-        navigate('/verify-email', {
-          state: {
-            email: form.email.trim(),
-            notice: 'Your account was created, but the code could not be delivered. Configure SMTP and request another code.',
-          },
-        });
+      if (result?.verificationRequired === false && result?.user) {
+        navigate('/dashboard');
+      } else {
+        navigate('/verify-email', { state: { email: form.email.trim() } });
       }
+    } catch {
       play('submitFail');
     }
   }
@@ -189,9 +195,14 @@ export default function RegisterPage() {
           </div>
 
           <button type="submit" className="btn-primary w-full py-3" disabled={isLoading}>
-            {isLoading ? 'Deploying Profile…' : 'Create Account'}
+            {isLoading ? (slowLoading ? 'Waking up server…' : 'Deploying Profile…') : 'Create Account'}
             <ArrowRight className="h-4 w-4" />
           </button>
+          {slowLoading && (
+            <p className="text-center text-[11px] text-ink-muted">
+              Server is waking up or retrying connection, please wait…
+            </p>
+          )}
         </form>
 
         <p className="mt-6 text-center text-xs text-ink-muted">

@@ -74,6 +74,10 @@ const config = {
     maxLoginAttempts: parseInt(process.env.AUTH_MAX_LOGIN_ATTEMPTS, 10) || 5,
     lockoutMinutes: parseInt(process.env.AUTH_LOCKOUT_MINUTES, 10) || 15,
     emailOtpSecret: process.env.EMAIL_OTP_SECRET || refreshSecret,
+    requireEmailVerification:
+      process.env.REQUIRE_EMAIL_VERIFICATION !== undefined
+        ? process.env.REQUIRE_EMAIL_VERIFICATION === 'true'
+        : process.env.NODE_ENV === 'test',
   },
 
   email: {
@@ -90,7 +94,7 @@ const config = {
 
   cookie: {
     secure: process.env.COOKIE_SECURE === 'true' || isProduction,
-    sameSite: process.env.COOKIE_SAME_SITE || 'lax',
+    sameSite: process.env.COOKIE_SAME_SITE || (isProduction ? 'none' : 'lax'),
   },
 
   gemini: {

@@ -70,6 +70,9 @@ export const useAuthStore = create(
             password,
             displayName,
           });
+          if (data.data?.accessToken && data.data?.user) {
+            get().setSession(data.data);
+          }
           return data.data;
         } catch (err) {
           set({ error: err.message || 'Registration failed' });
@@ -186,6 +189,9 @@ export const useAuthStore = create(
           const { accessToken, user } = get();
           if (user?.isTestProfile && !accessToken) {
             return user;
+          }
+          if (!user && !accessToken) {
+            return null;
           }
           if (accessToken) {
             setAccessToken(accessToken);

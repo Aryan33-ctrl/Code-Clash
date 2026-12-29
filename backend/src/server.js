@@ -7,6 +7,7 @@ import { getRedisClient, disconnectRedis } from './config/redis.js';
 import { initSocket } from './socket/index.js';
 import { seedCuratedProblems, auditAndRepairProblems } from './services/problem.service.js';
 import { runDataMigrations } from './services/migration.service.js';
+import { CURATED_PROBLEMS } from './data/curatedProblems.js';
 
 /**
  * Bootstrap the CodeClash API server.
@@ -30,9 +31,17 @@ async function start() {
       // Run migrations and problem seeding in the background so startup never blocks HTTP readiness
       (async () => {
         try {
+          const redis = getRedisClient();
+          const syncKey = `codeclash:startup:sync:v1:${CURATED_PROBLEMS.length}`;
+          const alreadySynced = redis.status === 'ready' ? await redis.get(syncKey).catch(() => null) : null;
+          if (alreadySynced) {
+            logger.info('Startup seed and migrations skipped (cached)');
+            return;
+          }
           await runDataMigrations();
           await seedCuratedProblems();
           await auditAndRepairProblems();
+          await redis.set(syncKey, '1', 'EX', 86400).catch(() => {});
         } catch (err) {
           logger.warn({ err: err.message }, 'Problem seed/migration skipped or failed');
         }

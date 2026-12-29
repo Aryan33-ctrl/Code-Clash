@@ -10,6 +10,10 @@ import Problem from '../models/Problem.js';
 
 const router = Router();
 
+const STATS_CACHE_TTL_MS = 30_000;
+let overviewCache = { data: null, expiresAt: 0 };
+const leaderboardCache = new Map();
+
 /**
  * GET /api/stats/overview
  * Public arena statistics from live database counts (never fabricated).
@@ -27,6 +31,11 @@ router.get(
       });
     }
 
+    const now = Date.now();
+    if (overviewCache.data && overviewCache.expiresAt > now) {
+      return sendSuccess(res, overviewCache.data);
+    }
+
     const [playersCount, matchesCompleted, activeRooms, problemsCount] = await Promise.all([
       User.countDocuments({ isActive: true }),
       Match.countDocuments({ status: 'finished' }),
@@ -34,13 +43,16 @@ router.get(
       Problem.countDocuments({ isActive: true }),
     ]);
 
-    return sendSuccess(res, {
+    const payload = {
       available: true,
       playersCount,
       matchesCompleted,
       activeRooms,
       problemsCount,
-    });
+    };
+    overviewCache = { data: payload, expiresAt: now + STATS_CACHE_TTL_MS };
+
+    return sendSuccess(res, payload);
   })
 );
 
@@ -61,16 +73,26 @@ router.get(
     }
 
     const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 50, 1), 100);
-    const sortBy = req.query.sort === 'xp' ? { xp: -1, rating: -1 } : { rating: -1, xp: -1 };
+    const sortKey = req.query.sort === 'xp' ? 'xp' : 'rating';
+    const sortBy = sortKey === 'xp' ? { xp: -1, rating: -1 } : { rating: -1, xp: -1 };
+    const cacheKey = `${sortKey}:${limit}`;
+    const now = Date.now();
 
-    const users = await User.find({ isActive: true })
-      .sort(sortBy)
-      .limit(limit);
+    let players;
+    const cached = leaderboardCache.get(cacheKey);
+    if (cached && cached.expiresAt > now) {
+      players = cached.players;
+    } else {
+      const users = await User.find({ isActive: true })
+        .sort(sortBy)
+        .limit(limit);
 
-    const players = users.map((u, idx) => ({
-      rank: idx + 1,
-      ...u.toPublicProfile(),
-    }));
+      players = users.map((u, idx) => ({
+        rank: idx + 1,
+        ...u.toPublicProfile(),
+      }));
+      leaderboardCache.set(cacheKey, { players, expiresAt: now + STATS_CACHE_TTL_MS });
+    }
 
     const currentUserId = req.user?.id || null;
     let myRank = null;

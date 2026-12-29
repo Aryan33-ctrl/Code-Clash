@@ -3,11 +3,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   userFindOne: vi.fn(),
   userCreate: vi.fn(),
+  userDeleteOne: vi.fn(),
   hashPassword: vi.fn(),
   emailFindOne: vi.fn(),
   emailCreate: vi.fn(),
   emailFindOneAndUpdate: vi.fn(),
   emailFindOneAndDelete: vi.fn(),
+  emailDeleteOne: vi.fn(),
   refreshCreate: vi.fn(),
   sendVerificationCode: vi.fn(),
 }));
@@ -16,6 +18,7 @@ vi.mock('../models/User.js', () => ({
   default: {
     findOne: mocks.userFindOne,
     create: mocks.userCreate,
+    deleteOne: mocks.userDeleteOne,
     hashPassword: mocks.hashPassword,
   },
   normalizeRole: (role) => (!role || role === 'player' ? 'student' : role),
@@ -31,6 +34,7 @@ vi.mock('../models/EmailVerification.js', () => ({
     create: mocks.emailCreate,
     findOneAndUpdate: mocks.emailFindOneAndUpdate,
     findOneAndDelete: mocks.emailFindOneAndDelete,
+    deleteOne: mocks.emailDeleteOne,
   },
 }));
 
@@ -155,5 +159,57 @@ describe('email verification service', () => {
     });
     expect(user.save).toHaveBeenCalledOnce();
     expect(mocks.refreshCreate).not.toHaveBeenCalled();
+  });
+
+  it('registers and authenticates immediately when email verification is disabled', async () => {
+    const prev = config.auth.requireEmailVerification;
+    config.auth.requireEmailVerification = false;
+    try {
+      const user = createUser({ emailVerified: true });
+      mocks.userFindOne.mockReturnValue({ lean: () => Promise.resolve(null) });
+      mocks.hashPassword.mockResolvedValue('hashed-password');
+      mocks.userCreate.mockResolvedValue(user);
+      mocks.refreshCreate.mockResolvedValue({});
+
+      const result = await registerUser({
+        username: user.username,
+        email: user.email,
+        password: 'password123',
+      });
+
+      expect(mocks.userCreate).toHaveBeenCalledWith(
+        expect.objectContaining({ emailVerified: true, role: 'student' })
+      );
+      expect(mocks.sendVerificationCode).not.toHaveBeenCalled();
+      expect(result.verificationRequired).toBe(false);
+      expect(result.accessToken).toBeTruthy();
+      expect(result.refreshToken).toBeTruthy();
+    } finally {
+      config.auth.requireEmailVerification = prev;
+    }
+  });
+
+  it('cleans up the created user if verification email delivery fails', async () => {
+    const user = createUser();
+    mocks.userFindOne.mockReturnValue({ lean: () => Promise.resolve(null) });
+    mocks.hashPassword.mockResolvedValue('hashed-password');
+    mocks.userCreate.mockResolvedValue(user);
+    mocks.userDeleteOne.mockResolvedValue({ deletedCount: 1 });
+    mocks.emailFindOne.mockReturnValue({
+      select: () => Promise.resolve(null),
+    });
+    mocks.emailCreate.mockResolvedValue({});
+    mocks.emailDeleteOne.mockResolvedValue({ deletedCount: 1 });
+    mocks.sendVerificationCode.mockRejectedValue(new Error('SMTP timeout'));
+
+    await expect(
+      registerUser({
+        username: user.username,
+        email: user.email,
+        password: 'password123',
+      })
+    ).rejects.toThrow('SMTP timeout');
+
+    expect(mocks.userDeleteOne).toHaveBeenCalledWith({ _id: TEST_USER_ID });
   });
 });

@@ -12,7 +12,6 @@ import {
   X,
   User,
 } from 'lucide-react';
-import codeclashEmblem from '../assets/codeclash-emblem.png';
 import { useAuthStore } from '../stores/authStore';
 import { useToastStore } from '../stores/toastStore';
 import { useAudioStore } from '../stores/audioStore';
@@ -68,12 +67,26 @@ export default function Navbar() {
           className="group flex items-center gap-2.5"
         >
           <div className="flex h-11 w-12 items-center justify-center rounded-lg border border-cyan/50 bg-gradient-to-br from-cyan/20 to-surface-100 shadow-cyan-glow transition group-hover:border-cyan">
-            <img
-              src={codeclashEmblem}
-              alt=""
+            <svg
+              viewBox="0 0 64 64"
               aria-hidden="true"
-              className="h-10 w-11 object-contain"
-            />
+              className="h-9 w-9"
+            >
+              <polygon
+                points="32,4 58,18 58,46 32,60 6,46 6,18"
+                fill="#070b14"
+                stroke="#00f0ff"
+                strokeWidth="3"
+              />
+              <path
+                d="M24 22L14 32L24 42M40 22L50 32L40 42M35 18L29 46"
+                stroke="#ff8c00"
+                strokeWidth="3.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                fill="none"
+              />
+            </svg>
           </div>
           <div className="leading-none">
             <span className="font-display text-lg font-extrabold tracking-wider text-white">
