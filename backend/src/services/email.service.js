@@ -5,6 +5,20 @@ import logger from '../utils/logger.js';
 
 let transporter;
 
+function isInvalidRecipientError(err) {
+  const message = [
+    err.message,
+    err.response,
+    err.code,
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+  return /5\.1\.[01]|recipient address rejected|mailbox (?:not found|unavailable)|user unknown|no such user|email account.{0,40}does not exist|(?:email|address|recipient) (?:does not exist|not found|is invalid)|(?:invalid|not a valid) (?:email|recipient)/i.test(
+    message
+  );
+}
+
 function getTransporter() {
   const { smtpHost, smtpPort, smtpSecure, smtpUser, smtpPass, smtpFrom } = config.email;
   if (!smtpHost || !smtpUser || !smtpPass || !smtpFrom) {
@@ -125,6 +139,9 @@ export async function sendVerificationCode({ to, code, expiresInMinutes }) {
     });
   } catch (err) {
     if (err instanceof AppError) throw err;
+    if (isInvalidRecipientError(err)) {
+      throw new AppError('Email address is invalid or does not exist', 400, 'INVALID_EMAIL_ADDRESS');
+    }
     logger.error(
       { err: { message: err.message, code: err.code, responseCode: err.responseCode } },
       'Email verification delivery failed'

@@ -212,4 +212,37 @@ describe('email verification service', () => {
 
     expect(mocks.userDeleteOne).toHaveBeenCalledWith({ _id: TEST_USER_ID });
   });
+
+  it('rejects an email address the mail provider reports as invalid', async () => {
+    const user = createUser();
+    mocks.userFindOne.mockReturnValue({ lean: () => Promise.resolve(null) });
+    mocks.hashPassword.mockResolvedValue('hashed-password');
+    mocks.userCreate.mockResolvedValue(user);
+    mocks.emailFindOne.mockReturnValue({
+      select: () => Promise.resolve(null),
+    });
+    mocks.emailCreate.mockResolvedValue({});
+    mocks.sendVerificationCode.mockRejectedValue(
+      Object.assign(new Error('Email address is invalid or does not exist'), {
+        statusCode: 400,
+        code: 'INVALID_EMAIL_ADDRESS',
+      })
+    );
+    mocks.userDeleteOne.mockResolvedValue({ deletedCount: 1 });
+    mocks.emailDeleteOne.mockResolvedValue({ deletedCount: 1 });
+
+    await expect(
+      registerUser({
+        username: user.username,
+        email: user.email,
+        password: 'password123',
+      })
+    ).rejects.toMatchObject({
+      statusCode: 400,
+      code: 'INVALID_EMAIL_ADDRESS',
+    });
+
+    expect(mocks.userDeleteOne).toHaveBeenCalledWith({ _id: TEST_USER_ID });
+    expect(mocks.sendVerificationCode).toHaveBeenCalledOnce();
+  });
 });

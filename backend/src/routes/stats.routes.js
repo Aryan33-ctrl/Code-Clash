@@ -37,7 +37,7 @@ router.get(
     }
 
     const [playersCount, matchesCompleted, activeRooms, problemsCount] = await Promise.all([
-      User.countDocuments({ isActive: true }),
+      User.countDocuments({ isActive: true, emailVerified: true }),
       Match.countDocuments({ status: 'finished' }),
       Room.countDocuments({ status: { $in: ['lobby', 'starting', 'in_match'] } }),
       Problem.countDocuments({ isActive: true }),
@@ -83,7 +83,7 @@ router.get(
     if (cached && cached.expiresAt > now) {
       players = cached.players;
     } else {
-      const users = await User.find({ isActive: true })
+      const users = await User.find({ isActive: true, emailVerified: true })
         .sort(sortBy)
         .limit(limit);
 
@@ -102,9 +102,10 @@ router.get(
         myRank = idx + 1;
       } else {
         const me = await User.findById(currentUserId);
-        if (me && me.isActive) {
+        if (me && me.isActive && me.emailVerified) {
           const higherCount = await User.countDocuments({
             isActive: true,
+            emailVerified: true,
             ...(req.query.sort === 'xp'
               ? { xp: { $gt: me.xp } }
               : { rating: { $gt: me.rating } }),

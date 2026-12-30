@@ -99,6 +99,7 @@ router.get(
     const players = await User.find({
       _id: { $in: [...friendIds, req.user.id] },
       isActive: true,
+      emailVerified: true,
     }).sort(sortBy);
     const rankedPlayers = players.map((player, index) => ({
       rank: index + 1,

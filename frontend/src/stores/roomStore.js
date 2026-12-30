@@ -178,7 +178,7 @@ export const useRoomStore = create((set, get) => ({
       set({ room: null, contestStatus: null, error: 'Room closed by host' });
       useToastStore.getState().push({
         title: 'Room Closed',
-        message: 'The lobby was closed because all players left.',
+        message: 'The lobby was closed by its host.',
         variant: 'warning',
       });
     });

@@ -57,4 +57,19 @@ describe('email verification delivery', () => {
       })
     );
   });
+
+  it('returns a specific invalid-email error when SMTP rejects the recipient', async () => {
+    mocks.sendMail.mockRejectedValueOnce(new Error('550 5.1.1 User unknown'));
+
+    await expect(
+      sendVerificationCode({
+        to: 'missing@example.com',
+        code: '123456',
+        expiresInMinutes: 10,
+      })
+    ).rejects.toMatchObject({
+      statusCode: 400,
+      code: 'INVALID_EMAIL_ADDRESS',
+    });
+  });
 });

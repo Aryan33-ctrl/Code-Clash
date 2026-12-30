@@ -28,6 +28,7 @@ const roomSchema = new mongoose.Schema(
     },
     name: { type: String, trim: true, maxlength: 80, default: 'CodeClash Room' },
     host: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+    activeHost: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
     mode: {
       type: String,
       enum: ['duel', 'ffa'],
@@ -67,6 +68,7 @@ const roomSchema = new mongoose.Schema(
 );
 
 roomSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+roomSchema.index({ activeHost: 1 }, { unique: true, sparse: true });
 
 /**
  * Generate a short invite code (6 chars, unambiguous alphabet).

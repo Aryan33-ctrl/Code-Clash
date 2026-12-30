@@ -12,6 +12,14 @@ export async function createRoom(userId, options = {}) {
   const user = await User.findById(userId);
   if (!user) throw new AppError('User not found', 404, 'USER_NOT_FOUND');
 
+  const activeRoom = await Room.findOne({
+    host: user._id,
+    status: { $in: ['lobby', 'starting', 'in_match'] },
+  }).select('_id');
+  if (activeRoom) {
+    throw new AppError('Leave your current room before creating another one', 409, 'ROOM_ALREADY_ACTIVE');
+  }
+
   const mode = options.mode === 'ffa' ? 'ffa' : 'duel';
   const maxPlayers = mode === 'duel' ? 2 : Math.min(Math.max(options.maxPlayers || 4, 3), 50);
   const name = (options.name || `${user.displayName}'s Room`).slice(0, 80);
@@ -26,37 +34,53 @@ export async function createRoom(userId, options = {}) {
 
   const expiresAt = new Date(Date.now() + DEFAULT_ROOM_TTL_HOURS * 60 * 60 * 1000);
 
-  const room = await Room.create({
-    code,
-    name,
-    host: user._id,
-    mode,
-    maxPlayers,
-    status: 'lobby',
-    participants: [
-      {
-        user: user._id,
-        displayName: user.displayName,
-        username: user.username,
-        role: 'host',
-        ready: false,
-        connected: true,
-        joinedAt: new Date(),
+  let room;
+  try {
+    room = await Room.create({
+      code,
+      name,
+      host: user._id,
+      activeHost: user._id,
+      mode,
+      maxPlayers,
+      status: 'lobby',
+      participants: [
+        {
+          user: user._id,
+          displayName: user.displayName,
+          username: user.username,
+          role: 'host',
+          ready: false,
+          connected: true,
+          joinedAt: new Date(),
+        },
+      ],
+      contestConfig: {
+        topics: normalizeTopics(options.topics),
+        difficulty: options.difficulty || 'mixed',
+        problemCount:
+          Array.isArray(options.selectedProblemIds) && options.selectedProblemIds.length > 0
+            ? Math.min(10, options.selectedProblemIds.length)
+            : Math.min(10, Math.max(1, options.problemCount || 1)),
+        selectedProblemIds: Array.isArray(options.selectedProblemIds)
+          ? options.selectedProblemIds
+          : [],
+        durationMinutes: Math.min(360, Math.max(5, options.durationMinutes || 30)),
+        languages: options.languages || ['python', 'javascript', 'cpp', 'java'],
       },
-    ],
-    contestConfig: {
-      topics: normalizeTopics(options.topics),
-      difficulty: options.difficulty || 'mixed',
-      problemCount: Array.isArray(options.selectedProblemIds) && options.selectedProblemIds.length > 0
-        ? Math.min(10, options.selectedProblemIds.length)
-        : Math.min(10, Math.max(1, options.problemCount || 1)),
-      selectedProblemIds: Array.isArray(options.selectedProblemIds) ? options.selectedProblemIds : [],
-      durationMinutes: Math.min(360, Math.max(5, options.durationMinutes || 30)),
-      languages: options.languages || ['python', 'javascript', 'cpp', 'java'],
-    },
-    expiresAt,
-    isPrivate: true,
-  });
+      expiresAt,
+      isPrivate: true,
+    });
+  } catch (err) {
+    if (err.code === 11000 && err.keyPattern?.activeHost) {
+      throw new AppError(
+        'Leave your current room before creating another one',
+        409,
+        'ROOM_ALREADY_ACTIVE'
+      );
+    }
+    throw err;
+  }
 
   return room.toLobbyState();
 }
@@ -111,7 +135,7 @@ export async function joinRoom(userId, code) {
 }
 
 /**
- * Leave a room. If host leaves lobby, transfer host or expire room.
+ * Leave a room. If the host leaves the lobby, close it for everyone.
  */
 export async function leaveRoom(userId, roomId) {
   const room = await Room.findById(roomId);
@@ -123,17 +147,21 @@ export async function leaveRoom(userId, roomId) {
   }
 
   const wasHost = room.participants[idx].role === 'host';
-  room.participants.splice(idx, 1);
-
-  if (room.participants.length === 0) {
+  if (wasHost && room.status === 'lobby') {
     room.status = 'expired';
+    room.activeHost = undefined;
+    room.participants = [];
     await room.save();
     return null;
   }
 
-  if (wasHost && room.status === 'lobby') {
-    room.participants[0].role = 'host';
-    room.host = room.participants[0].user;
+  room.participants.splice(idx, 1);
+
+  if (room.participants.length === 0) {
+    room.status = 'expired';
+    room.activeHost = undefined;
+    await room.save();
+    return null;
   }
 
   // Reset ready flags when someone leaves

@@ -526,7 +526,10 @@ export async function finishMatch(matchId) {
 
   await match.save();
 
-  await Room.findByIdAndUpdate(match.room, { status: 'finished' });
+  await Room.findByIdAndUpdate(match.room, {
+    $set: { status: 'finished' },
+    $unset: { activeHost: 1 },
+  });
   await Contest.findByIdAndUpdate(match.contest, { status: 'completed' });
 
   const { getIo } = await import('../socket/index.js').catch(() => ({ getIo: () => null }));

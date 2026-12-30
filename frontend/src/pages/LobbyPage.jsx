@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
   Copy,
   Check,
@@ -25,6 +25,7 @@ import EmptyState from '../components/EmptyState';
 export default function LobbyPage() {
   const { roomId } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const user = useAuthStore((s) => s.user);
   const {
     room,
@@ -49,6 +50,7 @@ export default function LobbyPage() {
   const [useAi, setUseAi] = useState(true);
   const [copied, setCopied] = useState(false);
   const [msg, setMsg] = useState('');
+  const pendingLeaveRef = useRef(null);
 
   useEffect(() => {
     setMusicMode('lobby');
@@ -64,6 +66,30 @@ export default function LobbyPage() {
       navigate('/dashboard');
     });
   }, [roomId, fetchRoom, navigate]);
+
+  useEffect(() => {
+    if (pendingLeaveRef.current?.pathname === location.pathname) {
+      clearTimeout(pendingLeaveRef.current.timer);
+      pendingLeaveRef.current = null;
+    }
+
+    return () => {
+      const currentRoom = useRoomStore.getState().room;
+      if (currentRoom?.id !== roomId || currentRoom.status !== 'lobby') return;
+
+      const timer = setTimeout(() => {
+        if (window.location.pathname.startsWith('/match/')) return;
+        useRoomStore.getState().leaveRoom().catch((err) => {
+          useToastStore.getState().push({
+            title: 'Could Not Leave Room',
+            message: err.message || 'The room could not be closed.',
+            variant: 'error',
+          });
+        });
+      }, 0);
+      pendingLeaveRef.current = { pathname: location.pathname, timer };
+    };
+  }, [roomId, location.pathname]);
 
   // Rehydrate contest review for host if lobby already has a contestId
   useEffect(() => {
